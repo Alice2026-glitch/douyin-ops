@@ -1,0 +1,20 @@
+{
+  "douyin": {
+    "client_key": "aw02orej4qi6wprp",
+    "client_secret": "3330be60bcfc68b75792b4715212baf5",
+    "redirect_uri": "http://localhost:8080/callback"
+  },
+  "feishu": {
+    "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/6424be04-4e3d-4c69-999b-7a04c33bb5b6",
+    "app_id": "cli_a92797b008785bcc",
+    "app_secret": "xxxxxxxx"
+  },
+  "dashscope": {
+    "api_key": "sk-xxxxxxxx"
+  },
+  "settings": {
+    "hot_spot_interval": 30,
+    "report_time": "15:30",
+    "content_type": "知识分享"
+  }
+}

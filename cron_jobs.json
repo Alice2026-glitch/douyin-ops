@@ -1,0 +1,31 @@
+{
+  "jobs": [
+    {
+      "name": "douyin-hot-spot-monitor",
+      "schedule": {
+        "kind": "every",
+        "everyMs": 1800000
+      },
+      "payload": {
+        "kind": "systemEvent",
+        "text": "python E:\\Agent1\\douyin_ops\\main.py hot --push"
+      },
+      "sessionTarget": "main",
+      "enabled": true
+    },
+    {
+      "name": "douyin-daily-report",
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 15 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "payload": {
+        "kind": "systemEvent",
+        "text": "python E:\\Agent1\\douyin_ops\\main.py report --push"
+      },
+      "sessionTarget": "main",
+      "enabled": true
+    }
+  ]
+}

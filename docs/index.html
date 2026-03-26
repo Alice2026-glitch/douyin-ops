@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>胖龙运营助手 - 抖音智能运营平台</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            text-align: center;
+            padding: 60px 20px;
+            color: white;
+        }
+        
+        header h1 {
+            font-size: 3em;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        header p {
+            font-size: 1.3em;
+            opacity: 0.95;
+        }
+        
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            padding: 40px 0;
+        }
+        
+        .feature-card {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: transform 0.3s;
+        }
+        
+        .feature-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .feature-card h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.4em;
+        }
+        
+        .feature-card p {
+            color: #666;
+        }
+        
+        .cta {
+            text-align: center;
+            padding: 60px 20px;
+            color: white;
+        }
+        
+        .cta h2 {
+            font-size: 2em;
+            margin-bottom: 20px;
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 15px 40px;
+            background: white;
+            color: #667eea;
+            text-decoration: none;
+            border-radius: 30px;
+            font-weight: bold;
+            transition: all 0.3s;
+            margin: 10px;
+        }
+        
+        .btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+        }
+        
+        footer {
+            text-align: center;
+            padding: 40px 20px;
+            color: rgba(255,255,255,0.8);
+        }
+        
+        footer a {
+            color: white;
+            text-decoration: none;
+            margin: 0 15px;
+        }
+        
+        footer a:hover {
+            text-decoration: underline;
+        }
+        
+        @media (max-width: 768px) {
+            header h1 {
+                font-size: 2em;
+            }
+            
+            .features {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🐉 胖龙运营助手</h1>
+            <p>AI驱动的抖音智能运营平台 - 让内容创作更简单</p>
+        </header>
+        
+        <section class="features">
+            <div class="feature-card">
+                <h3>🔥 热点监控</h3>
+                <p>实时追踪抖音热榜，AI智能分析热门话题，帮你抓住每一个流量机会</p>
+            </div>
+            
+            <div class="feature-card">
+                <h3>🤖 AI内容生成</h3>
+                <p>基于热点自动生成选题建议和视频脚本，让创作灵感源源不断</p>
+            </div>
+            
+            <div class="feature-card">
+                <h3>📊 数据分析</h3>
+                <p>深度分析视频表现，AI给出优化建议，持续提升账号影响力</p>
+            </div>
+            
+            <div class="feature-card">
+                <h3>📱 飞书集成</h3>
+                <p>定时推送运营报告到飞书，随时随地掌握账号动态</p>
+            </div>
+            
+            <div class="feature-card">
+                <h3>⏰ 自动运营</h3>
+                <p>OpenClaw定时任务调度，实现真正的自动化运营</p>
+            </div>
+            
+            <div class="feature-card">
+                <h3>🔒 安全可靠</h3>
+                <p>官方API接入，数据安全有保障，企业级运营首选</p>
+            </div>
+        </section>
+        
+        <section class="cta">
+            <h2>开始你的抖音运营之旅</h2>
+            <a href="https://open.douyin.com" class="btn" target="_blank">访问抖音开放平台</a>
+            <a href="mailto:support@panglong.com" class="btn">联系我们</a>
+        </section>
+        
+        <footer>
+            <p>
+                <a href="privacy.html">隐私政策</a>
+                <a href="terms.html">用户协议</a>
+            </p>
+            <p style="margin-top: 20px;">&copy; 2026 胖龙运营助手. All rights reserved.</p>
+        </footer>
+    </div>
+</body>
+</html>
