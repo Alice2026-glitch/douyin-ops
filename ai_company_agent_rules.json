@@ -9,7 +9,8 @@
       "sales_conversion_agent",
       "delivery_ops_agent",
       "growth_reporting_agent",
-      "douyin_growth_agent"
+      "douyin_growth_agent",
+      "xiaohongshu_growth_agent"
     ],
     "output_sections": [
       "today_summary",
@@ -47,7 +48,9 @@
       "feishu_group_mention",
       "feishu_form",
       "douyin_comment_lead",
-      "douyin_dm_lead"
+      "douyin_dm_lead",
+      "xiaohongshu_comment_lead",
+      "xiaohongshu_dm_lead"
     ],
     "outputs": [
       "new_lead_records",
@@ -200,6 +203,7 @@
       "dm_stream"
     ],
     "ingestion_contract": {
+      "platform": "douyin",
       "comment_event_fields": [
         "event_id",
         "comment_id",
@@ -221,6 +225,14 @@
         "sender": "nickname",
         "source_comment": "抖音评论",
         "source_dm": "抖音私信"
+      },
+      "isolation_rules": {
+        "cron_prefix": "douyin-",
+        "event_prefix": "douyin_",
+        "source_prefix": "抖音",
+        "shared_session_forbidden_with": [
+          "xiaohongshu_growth_agent"
+        ]
       }
     },
     "content_policy": {
@@ -244,6 +256,77 @@
       "topic_plan",
       "content_scripts",
       "douyin_leads",
+      "weekly_growth_report"
+    ]
+  },
+  "xiaohongshu_growth_agent": {
+    "name": "xiaohongshu_growth_agent",
+    "display_name": "小红书运营Agent",
+    "enabled": false,
+    "activation_condition": "xiaohongshu_channel_ready",
+    "owner": "xiaohongshu_ops",
+    "purpose": "负责小红书选题、笔记草稿、数据复盘、评论私信线索识别，并向内容增长中心汇报。",
+    "report_to": "growth_reporting_agent",
+    "inputs": [
+      "hot_topics",
+      "note_stats",
+      "comment_stream",
+      "dm_stream"
+    ],
+    "ingestion_contract": {
+      "platform": "xiaohongshu",
+      "comment_event_fields": [
+        "event_id",
+        "comment_id",
+        "content",
+        "nickname",
+        "note_id",
+        "created_at"
+      ],
+      "dm_event_fields": [
+        "event_id",
+        "conversation_id",
+        "content",
+        "nickname",
+        "user_id",
+        "created_at"
+      ],
+      "lead_loop_mapping": {
+        "text": "content",
+        "sender": "nickname",
+        "source_comment": "小红书评论",
+        "source_dm": "小红书私信"
+      },
+      "isolation_rules": {
+        "cron_prefix": "xiaohongshu-",
+        "event_prefix": "xiaohongshu_",
+        "source_prefix": "小红书",
+        "shared_session_forbidden_with": [
+          "douyin_growth_agent"
+        ]
+      }
+    },
+    "content_policy": {
+      "goal": "保持真实种草和经验表达，避免模板腔，内容先服务信任建立和线索筛选。",
+      "preferred_sources": [
+        "真实客户问题",
+        "真实交付经验",
+        "真实业务观察",
+        "创始人观点",
+        "AI辅助整理"
+      ],
+      "do_not_publish_if": [
+        "明显像批量洗稿",
+        "没有真实经验支撑",
+        "有虚构案例",
+        "有夸大承诺",
+        "有平台高风险"
+      ]
+    },
+    "outputs": [
+      "note_topics",
+      "note_drafts",
+      "xiaohongshu_leads",
       "weekly_growth_report"
     ]
   }

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict
 
 from lead_loop.service import LeadLoopService
@@ -10,6 +12,7 @@ from lead_loop.service import LeadLoopService
 
 @dataclass
 class DouyinLeadEvent:
+    platform: str
     event_type: str
     event_id: str
     text: str
@@ -19,6 +22,7 @@ class DouyinLeadEvent:
 
     def as_ingest_payload(self) -> Dict[str, Any]:
         return {
+            "platform": self.platform,
             "event_type": self.event_type,
             "event_id": self.event_id,
             "text": self.text,
@@ -33,6 +37,7 @@ def normalize_comment_event(event: Dict[str, Any]) -> DouyinLeadEvent:
     text = str(event.get("content") or event.get("text") or "").strip()
     sender_name = str(event.get("nickname") or event.get("user_name") or "抖音评论用户").strip()
     return DouyinLeadEvent(
+        platform="douyin",
         event_type="douyin_comment_lead",
         event_id=comment_id or "unknown_comment_event",
         text=text,
@@ -47,6 +52,7 @@ def normalize_dm_event(event: Dict[str, Any]) -> DouyinLeadEvent:
     text = str(event.get("content") or event.get("text") or "").strip()
     sender_name = str(event.get("nickname") or event.get("user_name") or "抖音私信用户").strip()
     return DouyinLeadEvent(
+        platform="douyin",
         event_type="douyin_dm_lead",
         event_id=conversation_id or "unknown_dm_event",
         text=text,
@@ -54,6 +60,30 @@ def normalize_dm_event(event: Dict[str, Any]) -> DouyinLeadEvent:
         source_channel="抖音私信",
         raw_event=event,
     )
+
+
+def load_json_payload(payload_json: str) -> Dict[str, Any]:
+    payload = json.loads(payload_json)
+    if not isinstance(payload, dict):
+        raise ValueError("payload_json must decode to a JSON object")
+    return payload
+
+
+def load_json_file(path: str) -> Dict[str, Any]:
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("json file must contain a JSON object")
+    return payload
+
+
+def unwrap_webhook_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Extract the inner event object from common webhook envelope shapes."""
+
+    for key in ("event", "data", "payload"):
+        value = payload.get(key)
+        if isinstance(value, dict):
+            return value
+    return payload
 
 
 def build_growth_center_report(

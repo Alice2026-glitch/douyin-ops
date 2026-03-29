@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from lead_loop.feishu_client import FeishuOpenAPIClient
 from lead_loop.service import LeadLoopService
 
 
@@ -93,6 +92,7 @@ class AICompanyOrchestrator:
             "python main.py script --topic ...",
             "python main.py report",
         ]
+
         douyin_token = self.repo_root / "douyin_token.json"
         douyin_config = self.repo_root / "config.json"
 
@@ -119,6 +119,22 @@ class AICompanyOrchestrator:
                 "token_present": douyin_token.exists(),
                 "config_present": douyin_config.exists(),
                 "activation_gate": "douyin_icp_ready",
+            },
+            "xiaohongshu_ops": {
+                "entry_module": "pending",
+                "service_class": "pending",
+                "supports": [
+                    "xiaohongshu_growth_agent",
+                    "growth_reporting_agent",
+                ],
+                "commands": [
+                    "pending xiaohongshu auth",
+                    "pending xiaohongshu note-sync",
+                    "pending xiaohongshu report",
+                ],
+                "token_present": False,
+                "config_present": False,
+                "activation_gate": "xiaohongshu_channel_ready",
             },
         }
 
@@ -156,6 +172,13 @@ class AICompanyOrchestrator:
                     "reason": "抖音运营Agent默认停用，等待 ICP 备案完成后激活。",
                 }
             )
+        if not self.agents["xiaohongshu_growth_agent"].enabled:
+            blocked_items.append(
+                {
+                    "agent": "xiaohongshu_growth_agent",
+                    "reason": "小红书运营Agent默认停用，等待小红书通道和接口方案明确后激活。",
+                }
+            )
         if runtime["lead_loop"].get("healthy") is not True:
             blocked_items.append(
                 {
@@ -167,7 +190,7 @@ class AICompanyOrchestrator:
         growth_updates = [
             {
                 "agent": "growth_reporting_agent",
-                "summary": "内容增长中心当前汇总线索、跟进和系统状态；抖音数据通道待备案后接入。",
+                "summary": "内容增长中心当前统一汇总抖音、小红书预备架构、线索与系统状态，再交给总控Agent向你汇报。",
             }
         ]
         if runtime["lead_loop"].get("latest_lead_id"):
@@ -184,12 +207,12 @@ class AICompanyOrchestrator:
             "today_summary": [
                 "总控对接Agent统一向你汇报，后台 agents 继续分工执行。",
                 "当前先复用 lead_loop 做接待、销售、交付和日报骨架。",
-                "抖音运营Agent已预留，但保持停用直到抖音 ICP 备案完成。",
+                "抖音运营Agent和小红书运营Agent都已预留，但保持停用直到各自通道准备完成。",
             ],
             "priority_actions": [
                 "保持 lead_loop 作为前台线索接待和销售推进底座。",
                 "让内容增长中心先汇总线索、成交和系统状态。",
-                "备案完成后，把抖音选题、脚本、私信/评论线索识别挂到内容增长中心。",
+                "抖音和小红书都通过各自独立命名、独立事件、独立来源接入，避免冲突。",
             ],
             "blocked_items": blocked_items,
             "growth_updates": growth_updates,
@@ -258,9 +281,37 @@ class AICompanyOrchestrator:
             ],
         }
 
+    def xiaohongshu_prep_spec(self) -> Dict[str, Any]:
+        spec = self.agents["xiaohongshu_growth_agent"]
+        return {
+            "agent": spec.display_name,
+            "enabled": spec.enabled,
+            "activation_condition": spec.activation_condition,
+            "report_to": spec.report_to,
+            "ingestion_contract": spec.ingestion_contract,
+            "content_policy": spec.content_policy,
+            "recommended_flow": [
+                "小红书评论/私信事件进入预接入层",
+                "预接入层标准化字段",
+                "识别有效线索后调用 LeadLoopService.ingest_message",
+                "内容增长中心汇总小红书线索和内容数据",
+                "总控Agent统一向创始人汇报",
+            ],
+        }
+
+    def channel_isolation_rules(self) -> Dict[str, Any]:
+        douyin = self.agents["douyin_growth_agent"].ingestion_contract
+        xiaohongshu = self.agents["xiaohongshu_growth_agent"].ingestion_contract
+        return {
+            "douyin": douyin.get("isolation_rules", {}),
+            "xiaohongshu": xiaohongshu.get("isolation_rules", {}),
+            "principle": "不同平台必须使用独立 cron 前缀、独立事件前缀、独立来源渠道，不共享 session 和 event id 命名。",
+        }
+
     def content_center_policy(self) -> Dict[str, Any]:
         center = self.agents["growth_reporting_agent"]
         douyin = self.agents["douyin_growth_agent"]
+        xiaohongshu = self.agents["xiaohongshu_growth_agent"]
         return {
             "content_center": {
                 "agent": center.display_name,
@@ -270,11 +321,15 @@ class AICompanyOrchestrator:
                 "agent": douyin.display_name,
                 "policy": douyin.content_policy,
             },
+            "xiaohongshu_growth": {
+                "agent": xiaohongshu.display_name,
+                "policy": xiaohongshu.content_policy,
+            },
         }
 
     def content_center_sop_text(self) -> str:
         return (
-            "抖音内容增长中心SOP\n\n"
+            "抖音与小红书内容增长中心SOP\n\n"
             "一、定位\n"
             "内容增长中心负责持续产出真实、有转化价值的内容，把内容带来的评论、私信和咨询导入线索池，并每天向总控Agent汇报内容、线索和增长情况。\n\n"
             "二、内容生产流程\n"
@@ -285,12 +340,12 @@ class AICompanyOrchestrator:
             "5. 发布前质检：确认真实性、自然度、可承接性、合规风险和转化价值。\n"
             "6. 发布与跟踪：记录发布时间、主题和目标，跟踪播放、互动、评论、私信，并把有效咨询导入线索池。\n"
             "7. 每日复盘：看哪些内容带来更多咨询，哪些只有播放没有转化，哪些表达更自然。\n\n"
-            "三、角色分工\n"
+            "三、平台隔离原则\n"
+            "抖音和小红书必须使用独立的 cron 命名、事件类型、来源渠道和导入入口，统一汇报到内容增长中心，但不能共享平台 session、event id 规则或来源字段。\n\n"
+            "四、角色分工\n"
             "AI负责选题发散、脚本初稿、标题备选、数据整理和评论初筛；人负责最终选题、最终脚本、发布审核、高价值回复、风险把关和真实性负责。\n\n"
-            "四、内容选题优先级\n"
+            "五、内容选题优先级\n"
             "优先顺序是：真实客户高频问题、最近推进中的真实业务问题、最近成交或丢单原因、能讲出真实判断的行业观点、热点嫁接到业务上的内容。\n\n"
-            "五、内容类型\n"
-            "引流型、信任型、转化型、案例型、观点型内容要配合使用，不能长期只做一种。\n\n"
             "六、内容增长中心日报\n"
             "每天至少汇报：今日选题数、今日脚本数、已发布内容数、评论线索数、私信线索数、需要人工接管的高价值咨询、当天复盘结论。"
         )
@@ -321,7 +376,7 @@ class AICompanyOrchestrator:
 
         published = []
         for content_id, title, summary in [
-            ("playbook_content_center_sop", "抖音内容增长中心SOP", self.content_center_sop_text()),
+            ("playbook_content_center_sop", "内容增长中心SOP", self.content_center_sop_text()),
             ("playbook_human_review_checklist", "内容发布前人工质检清单", self.human_review_checklist_text()),
         ]:
             fields: Dict[str, Any] = {
@@ -388,6 +443,10 @@ class AICompanyOrchestrator:
                 "enabled": self.agents["douyin_growth_agent"].enabled,
                 "activation_condition": self.agents["douyin_growth_agent"].activation_condition,
             },
+            "xiaohongshu_ops": {
+                "enabled": self.agents["xiaohongshu_growth_agent"].enabled,
+                "activation_condition": self.agents["xiaohongshu_growth_agent"].activation_condition,
+            },
         }
 
     def _runtime_snapshot(self) -> Dict[str, Any]:
@@ -403,13 +462,15 @@ class AICompanyOrchestrator:
                 "overdue_count": overdue.get("overdue_count", 0),
                 "escalated_count": overdue.get("escalated_count", 0),
             }
-        except Exception as exc:  # pragma: no cover - guarded by tests with include_runtime=False
+        except Exception as exc:  # pragma: no cover
             lead_runtime = {
                 "healthy": False,
                 "error": str(exc),
             }
 
-        douyin_entry = self.reusable_entrypoints()["douyin_ops"]
+        entrypoints = self.reusable_entrypoints()
+        douyin_entry = entrypoints["douyin_ops"]
+        xhs_entry = entrypoints["xiaohongshu_ops"]
         return {
             "lead_loop": lead_runtime,
             "douyin_ops": {
@@ -417,6 +478,12 @@ class AICompanyOrchestrator:
                 "activation_condition": self.agents["douyin_growth_agent"].activation_condition,
                 "token_present": douyin_entry["token_present"],
                 "config_present": douyin_entry["config_present"],
+            },
+            "xiaohongshu_ops": {
+                "enabled": self.agents["xiaohongshu_growth_agent"].enabled,
+                "activation_condition": self.agents["xiaohongshu_growth_agent"].activation_condition,
+                "token_present": xhs_entry["token_present"],
+                "config_present": xhs_entry["config_present"],
             },
         }
 

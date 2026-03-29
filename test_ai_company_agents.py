@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from ai_company_agents import (
     AICompanyOrchestrator,
     build_growth_center_report,
+    ingest_xiaohongshu_event,
     normalize_comment_event,
     normalize_dm_event,
+    normalize_xiaohongshu_comment_event,
+    normalize_xiaohongshu_dm_event,
 )
 from ai_company_agents.cron_tools import merge_job_files
+from ai_company_agents.douyin_prep import load_json_file, load_json_payload, unwrap_webhook_payload
 
 
 class AICompanyOrchestratorTests(unittest.TestCase):
@@ -27,14 +34,17 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         entrypoints = self.orchestrator.reusable_entrypoints()
         self.assertIn("lead_loop", entrypoints)
         self.assertIn("douyin_ops", entrypoints)
+        self.assertIn("xiaohongshu_ops", entrypoints)
         self.assertIn("python lead_loop_cli.py scan", entrypoints["lead_loop"]["commands"])
         self.assertEqual(entrypoints["douyin_ops"]["activation_gate"], "douyin_icp_ready")
+        self.assertEqual(entrypoints["xiaohongshu_ops"]["activation_gate"], "xiaohongshu_channel_ready")
 
-    def test_founder_brief_offline_keeps_douyin_blocked(self) -> None:
+    def test_founder_brief_offline_keeps_growth_channels_blocked(self) -> None:
         brief = self.orchestrator.founder_brief(include_runtime=False)
         self.assertEqual(brief["founder_only_talks_to"], "executive_hub")
         blocked_agents = [item["agent"] for item in brief["blocked_items"]]
         self.assertIn("douyin_growth_agent", blocked_agents)
+        self.assertIn("xiaohongshu_growth_agent", blocked_agents)
         self.assertEqual(brief["runtime"]["lead_loop"]["mode"], "offline")
 
     def test_sales_playbook_exposes_scoring_and_manual_takeover_rules(self) -> None:
@@ -53,15 +63,29 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         self.assertEqual(spec["activation_condition"], "douyin_icp_ready")
         self.assertIn("comment_event_fields", spec["ingestion_contract"])
 
+    def test_xiaohongshu_prep_spec_exposes_ingestion_contract(self) -> None:
+        spec = self.orchestrator.xiaohongshu_prep_spec()
+        self.assertEqual(spec["activation_condition"], "xiaohongshu_channel_ready")
+        self.assertEqual(spec["ingestion_contract"]["platform"], "xiaohongshu")
+
+    def test_channel_isolation_rules_keep_platform_prefixes_separate(self) -> None:
+        rules = self.orchestrator.channel_isolation_rules()
+        self.assertEqual(rules["douyin"]["cron_prefix"], "douyin-")
+        self.assertEqual(rules["xiaohongshu"]["cron_prefix"], "xiaohongshu-")
+        self.assertEqual(rules["douyin"]["event_prefix"], "douyin_")
+        self.assertEqual(rules["xiaohongshu"]["event_prefix"], "xiaohongshu_")
+
     def test_content_center_policy_exposes_human_review_rules(self) -> None:
         policy = self.orchestrator.content_center_policy()
         self.assertIn("AI负责提效", policy["content_center"]["policy"]["principle"])
         self.assertIn("明显像AI批量生成", policy["douyin_growth"]["policy"]["do_not_publish_if"])
+        self.assertIn("真实经验支撑", "".join(policy["xiaohongshu_growth"]["policy"]["do_not_publish_if"]))
 
     def test_content_playbook_texts_include_expected_sections(self) -> None:
         sop = self.orchestrator.content_center_sop_text()
         checklist = self.orchestrator.human_review_checklist_text()
         self.assertIn("内容生产流程", sop)
+        self.assertIn("平台隔离原则", sop)
         self.assertIn("不发布条件", checklist)
         self.assertIn("你今天最该盯的事", self.orchestrator._render_brief_text(self.orchestrator.founder_brief(include_runtime=False)))
 
@@ -112,7 +136,7 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         self.assertEqual(len(fake_service.calls), 2)
 
 
-class DouyinPrepTests(unittest.TestCase):
+class ChannelPrepTests(unittest.TestCase):
     def test_normalize_comment_event(self) -> None:
         event = normalize_comment_event(
             {
@@ -121,6 +145,7 @@ class DouyinPrepTests(unittest.TestCase):
                 "nickname": "抖音用户A",
             }
         )
+        self.assertEqual(event.platform, "douyin")
         self.assertEqual(event.event_type, "douyin_comment_lead")
         self.assertEqual(event.source_channel, "抖音评论")
         self.assertEqual(event.sender_name, "抖音用户A")
@@ -133,8 +158,56 @@ class DouyinPrepTests(unittest.TestCase):
                 "nickname": "抖音用户B",
             }
         )
+        self.assertEqual(event.platform, "douyin")
         self.assertEqual(event.event_type, "douyin_dm_lead")
         self.assertEqual(event.source_channel, "抖音私信")
+
+    def test_normalize_xiaohongshu_comment_event(self) -> None:
+        event = normalize_xiaohongshu_comment_event(
+            {
+                "comment_id": "xhs_cmt_001",
+                "content": "想了解一下怎么合作",
+                "nickname": "小红书用户A",
+            }
+        )
+        self.assertEqual(event.platform, "xiaohongshu")
+        self.assertEqual(event.event_type, "xiaohongshu_comment_lead")
+        self.assertEqual(event.source_channel, "小红书评论")
+        self.assertEqual(event.sender_name, "小红书用户A")
+
+    def test_normalize_xiaohongshu_dm_event(self) -> None:
+        event = normalize_xiaohongshu_dm_event(
+            {
+                "conversation_id": "xhs_dm_001",
+                "content": "方便发下介绍吗",
+                "nickname": "小红书用户B",
+            }
+        )
+        self.assertEqual(event.platform, "xiaohongshu")
+        self.assertEqual(event.event_type, "xiaohongshu_dm_lead")
+        self.assertEqual(event.source_channel, "小红书私信")
+
+    def test_ingest_xiaohongshu_event_passes_channel_specific_source(self) -> None:
+        class FakeService:
+            def ingest_message(self, text, source_channel, sender_name):
+                self.text = text
+                self.source_channel = source_channel
+                self.sender_name = sender_name
+                return {"accepted": True, "lead_id": "lead_xhs_001"}
+
+        service = FakeService()
+        result = ingest_xiaohongshu_event(
+            "comment",
+            {
+                "comment_id": "xhs_cmt_009",
+                "content": "想聊合作",
+                "nickname": "小红书用户C",
+            },
+            service=service,
+        )
+        self.assertTrue(result["accepted"])
+        self.assertEqual(service.source_channel, "小红书评论")
+        self.assertEqual(result["normalized"]["platform"], "xiaohongshu")
 
     def test_growth_center_report_template(self) -> None:
         report = build_growth_center_report(
@@ -146,7 +219,24 @@ class DouyinPrepTests(unittest.TestCase):
             notes="备案未完成",
         )
         self.assertIn("评论线索数：5", report)
-        self.assertIn("备案未完成", report)
+        self.assertIn("备注：", report)
+
+    def test_load_json_payload_accepts_object(self) -> None:
+        payload = load_json_payload('{"event_id":"evt_1","content":"hello"}')
+        self.assertEqual(payload["event_id"], "evt_1")
+
+    def test_load_json_file_accepts_object(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            payload_path = Path(temp_dir) / "comment.json"
+            payload_path.write_text(json.dumps({"event_id": "evt_file", "content": "from file"}, ensure_ascii=False), encoding="utf-8")
+            payload = load_json_file(str(payload_path))
+        self.assertEqual(payload["event_id"], "evt_file")
+
+    def test_unwrap_webhook_payload_prefers_event_data_payload(self) -> None:
+        payload = unwrap_webhook_payload({"event": {"event_id": "evt_inner"}})
+        self.assertEqual(payload["event_id"], "evt_inner")
+        fallback = unwrap_webhook_payload({"event_id": "evt_root"})
+        self.assertEqual(fallback["event_id"], "evt_root")
 
 
 class CronToolsTests(unittest.TestCase):

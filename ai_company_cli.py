@@ -29,6 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("sales-playbook", help="show the sales conversion rules and auto-reply boundaries")
     sub.add_parser("operating-rhythm", help="show the fixed daily operating rhythm")
     sub.add_parser("douyin-prep-spec", help="show the Douyin pre-ingestion contract")
+    sub.add_parser("xiaohongshu-prep-spec", help="show the Xiaohongshu pre-ingestion contract")
+    sub.add_parser("channel-isolation", help="show channel isolation rules between Douyin and Xiaohongshu")
     sub.add_parser("content-center-policy", help="show the content center and Douyin content policies")
     merge = sub.add_parser("merge-cron", help="merge AI company cron jobs into an existing cron config")
     merge.add_argument("--existing", default="cron_jobs.json")
@@ -83,6 +85,12 @@ def main() -> int:
         return 0
     if args.command == "douyin-prep-spec":
         print(dump_json(orchestrator.douyin_prep_spec()))
+        return 0
+    if args.command == "xiaohongshu-prep-spec":
+        print(dump_json(orchestrator.xiaohongshu_prep_spec()))
+        return 0
+    if args.command == "channel-isolation":
+        print(dump_json(orchestrator.channel_isolation_rules()))
         return 0
     if args.command == "content-center-policy":
         print(dump_json(orchestrator.content_center_policy()))
