@@ -1,0 +1,72 @@
+{
+  "lead_followup_loop": {
+    "enabled": true,
+    "version": "v1",
+    "mode": "mixed",
+    "event_sources": [
+      {
+        "type": "feishu_dm",
+        "enabled": true,
+        "default_ingest": true
+      },
+      {
+        "type": "feishu_group_mention",
+        "enabled": true,
+        "default_ingest": true,
+        "allowlist": [
+          "sales-group",
+          "sales-test-group"
+        ]
+      },
+      {
+        "type": "feishu_form",
+        "enabled": true,
+        "default_ingest": true
+      }
+    ],
+    "keywords": [
+      "咨询",
+      "报价",
+      "合作",
+      "需求",
+      "项目",
+      "方案",
+      "预算",
+      "落地"
+    ],
+    "defaults": {
+      "lead_stage": "新线索",
+      "task_status": "待处理",
+      "owner_key": "default"
+    },
+    "followup": {
+      "remind_after_hours": 48,
+      "escalate_after_hours": 72,
+      "scan_interval_minutes": 5
+    },
+    "system_status": {
+      "table": "系统状态表",
+      "loop_name": "lead_followup_loop"
+    },
+    "automation": {
+      "l1": [
+        "judge_intent_level",
+        "suggest_next_followup",
+        "suggest_reply_strategy",
+        "suggest_single_lead_review"
+      ],
+      "l2": [
+        "draft_customer_reply",
+        "send_formal_quote_message",
+        "change_key_stage"
+      ],
+      "l3": [
+        "ingest_new_lead",
+        "create_first_task",
+        "update_summary_and_timestamps",
+        "scan_overdue_followup",
+        "generate_daily_report"
+      ]
+    }
+  }
+}

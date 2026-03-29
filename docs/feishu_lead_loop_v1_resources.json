@@ -1,0 +1,14 @@
+{
+  "name": "边氏AI-线索闭环v1-正式版",
+  "url": "https://ywjp29st3wv.feishu.cn/base/QgAIbqSyya3xVysF5QQcS65in8b",
+  "app_token": "QgAIbqSyya3xVysF5QQcS65in8b",
+  "tables": {
+    "客户线索表": "tblgi13cOTz8am46",
+    "任务表": "tbl5JXSH09zDdXbP",
+    "系统状态表": "tblzwcnT761fvhk1",
+    "内容表": "tblfgOkuHVvJEuUW",
+    "项目表": "tblvORox5zE5C5Gm",
+    "知识索引表": "tbljTSxOLE0jDC2G"
+  },
+  "seed_records": {}
+}
