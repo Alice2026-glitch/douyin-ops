@@ -8,6 +8,8 @@ import json
 from ai_company_agents import (
     AICompanyOrchestrator,
     build_growth_center_report,
+    ingest_douyin_event,
+    merge_job_files,
     normalize_comment_event,
     normalize_dm_event,
 )
@@ -26,17 +28,25 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("sales-playbook", help="show the sales conversion rules and auto-reply boundaries")
     sub.add_parser("operating-rhythm", help="show the fixed daily operating rhythm")
     sub.add_parser("douyin-prep-spec", help="show the Douyin pre-ingestion contract")
+    sub.add_parser("content-center-policy", help="show the content center and Douyin content policies")
+    merge = sub.add_parser("merge-cron", help="merge AI company cron jobs into an existing cron config")
+    merge.add_argument("--existing", default="cron_jobs.json")
+    merge.add_argument("--incoming", default="ai_company_cron_jobs.json")
 
     brief = sub.add_parser("brief", help="build the founder-facing brief")
     brief.add_argument("--offline", action="store_true", help="skip live runtime checks")
     publish = sub.add_parser("publish-brief", help="publish the founder brief into Feishu contents table")
     publish.add_argument("--offline", action="store_true", help="publish a non-live brief")
+    sub.add_parser("publish-content-playbooks", help="publish the content center SOP and human review checklist into Feishu contents table")
+    sub.add_parser("content-center-sop", help="print the content center SOP")
+    sub.add_parser("human-review-checklist", help="print the human review checklist")
 
     preview = sub.add_parser("douyin-preview", help="preview how a Douyin event maps into lead ingestion")
     preview.add_argument("--event-type", choices=["comment", "dm"], required=True)
     preview.add_argument("--text", required=True)
     preview.add_argument("--sender", required=True)
     preview.add_argument("--event-id", default="preview_event")
+    preview.add_argument("--ingest", action="store_true", help="ingest the preview event into lead_loop")
 
     growth = sub.add_parser("growth-report-template", help="preview the content growth center report template")
     growth.add_argument("--date", default="2026-03-29")
@@ -69,11 +79,26 @@ def main() -> int:
     if args.command == "douyin-prep-spec":
         print(dump_json(orchestrator.douyin_prep_spec()))
         return 0
+    if args.command == "content-center-policy":
+        print(dump_json(orchestrator.content_center_policy()))
+        return 0
+    if args.command == "merge-cron":
+        print(dump_json(merge_job_files(args.existing, args.incoming)))
+        return 0
     if args.command == "brief":
         print(dump_json(orchestrator.founder_brief(include_runtime=not args.offline)))
         return 0
     if args.command == "publish-brief":
         print(dump_json(orchestrator.publish_founder_brief(include_runtime=not args.offline)))
+        return 0
+    if args.command == "publish-content-playbooks":
+        print(dump_json(orchestrator.publish_content_playbooks()))
+        return 0
+    if args.command == "content-center-sop":
+        print(orchestrator.content_center_sop_text())
+        return 0
+    if args.command == "human-review-checklist":
+        print(orchestrator.human_review_checklist_text())
         return 0
     if args.command == "douyin-preview":
         raw = {
@@ -81,6 +106,9 @@ def main() -> int:
             "content": args.text,
             "nickname": args.sender,
         }
+        if args.ingest:
+            print(dump_json(ingest_douyin_event(args.event_type, raw)))
+            return 0
         event = normalize_comment_event(raw) if args.event_type == "comment" else normalize_dm_event(raw)
         print(dump_json(event.as_ingest_payload()))
         return 0

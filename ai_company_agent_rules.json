@@ -153,6 +153,32 @@
         "delivery_updates"
       ]
     },
+    "content_policy": {
+      "principle": "AI负责提效，人负责真实性、判断和责任。",
+      "ai_allowed_steps": [
+        "选题发散",
+        "脚本初稿",
+        "标题备选",
+        "口播提纲",
+        "复盘总结",
+        "评论分类"
+      ],
+      "human_required_steps": [
+        "最终标题定稿",
+        "口播成片内容",
+        "客户案例和数据表述",
+        "报价和效果承诺",
+        "敏感评论回复",
+        "发布前最后审核"
+      ],
+      "quality_gates": [
+        "真实业务来源",
+        "自然表达",
+        "可承接性",
+        "合规风险",
+        "转化价值"
+      ]
+    },
     "outputs": [
       "daily_growth_brief",
       "channel_summary",
@@ -196,6 +222,23 @@
         "source_comment": "抖音评论",
         "source_dm": "抖音私信"
       }
+    },
+    "content_policy": {
+      "goal": "降低机械AI味，提高真实感和合规性，不做规避检测。",
+      "preferred_sources": [
+        "真实客户对话",
+        "真实项目复盘",
+        "真实业务问题",
+        "创始人观察",
+        "AI辅助发散"
+      ],
+      "do_not_publish_if": [
+        "明显像AI批量生成",
+        "没有真实信息量",
+        "有夸大承诺",
+        "有虚构案例",
+        "有平台高风险"
+      ]
     },
     "outputs": [
       "topic_plan",

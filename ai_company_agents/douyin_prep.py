@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict
 
+from lead_loop.service import LeadLoopService
+
 
 @dataclass
 class DouyinLeadEvent:
@@ -75,3 +77,24 @@ def build_growth_center_report(
     if notes:
         lines.extend(["", "备注：", notes])
     return "\n".join(lines)
+
+
+def ingest_douyin_event(event_type: str, event: Dict[str, Any], service: LeadLoopService | None = None) -> Dict[str, Any]:
+    if event_type == "comment":
+        normalized = normalize_comment_event(event)
+    elif event_type == "dm":
+        normalized = normalize_dm_event(event)
+    else:
+        raise ValueError(f"unsupported event_type: {event_type}")
+
+    lead_service = service or LeadLoopService()
+    result = lead_service.ingest_message(
+        normalized.text,
+        source_channel=normalized.source_channel,
+        sender_name=normalized.sender_name,
+    )
+    return {
+        "accepted": result.get("accepted", False),
+        "normalized": normalized.as_ingest_payload(),
+        "lead_loop_result": result,
+    }

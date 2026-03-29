@@ -97,6 +97,17 @@ python ai_company_cli.py douyin-preview --event-type comment --text "想咨询�
 python ai_company_cli.py douyin-preview --event-type dm --text "可以介绍下方案吗" --sender "抖音用户B" --event-id dm_001
 ```
 
+### 直接导入到 lead_loop
+
+如果你已经拿到真实事件，并且现在就想模拟正式接入流程：
+
+```bash
+python ai_company_cli.py douyin-preview --event-type comment --text "想咨询一下报价" --sender "抖音用户A" --event-id cmt_001 --ingest
+python ai_company_cli.py douyin-preview --event-type dm --text "可以介绍下方案吗" --sender "抖音用户B" --event-id dm_001 --ingest
+```
+
+`--ingest` 会在标准化后直接调用 `LeadLoopService.ingest_message(...)`，等于是把“抖音事件 -> 线索闭环”这条正式链路先预埋好了。
+
 ## 备案完成后的启用方式
 
 1. 完成抖音 ICP 和正式账号能力配置

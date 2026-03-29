@@ -35,6 +35,7 @@ class AgentSpec:
     daily_brief_template: Dict[str, Any] = field(default_factory=dict)
     operating_rhythm: Dict[str, Any] = field(default_factory=dict)
     ingestion_contract: Dict[str, Any] = field(default_factory=dict)
+    content_policy: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "AgentSpec":
@@ -56,6 +57,7 @@ class AgentSpec:
         payload.setdefault("daily_brief_template", {})
         payload.setdefault("operating_rhythm", {})
         payload.setdefault("ingestion_contract", {})
+        payload.setdefault("content_policy", {})
         return cls(**payload)
 
 
@@ -246,6 +248,7 @@ class AICompanyOrchestrator:
             "activation_condition": spec.activation_condition,
             "report_to": spec.report_to,
             "ingestion_contract": spec.ingestion_contract,
+            "content_policy": spec.content_policy,
             "recommended_flow": [
                 "抖音评论/私信事件进入预接入层",
                 "预接入层标准化字段",
@@ -254,6 +257,92 @@ class AICompanyOrchestrator:
                 "总控Agent统一向创始人汇报",
             ],
         }
+
+    def content_center_policy(self) -> Dict[str, Any]:
+        center = self.agents["growth_reporting_agent"]
+        douyin = self.agents["douyin_growth_agent"]
+        return {
+            "content_center": {
+                "agent": center.display_name,
+                "policy": center.content_policy,
+            },
+            "douyin_growth": {
+                "agent": douyin.display_name,
+                "policy": douyin.content_policy,
+            },
+        }
+
+    def content_center_sop_text(self) -> str:
+        return (
+            "抖音内容增长中心SOP\n\n"
+            "一、定位\n"
+            "内容增长中心负责持续产出真实、有转化价值的内容，把内容带来的评论、私信和咨询导入线索池，并每天向总控Agent汇报内容、线索和增长情况。\n\n"
+            "二、内容生产流程\n"
+            "1. 收集真实输入：当天客户问题、最近成交或丢单原因、项目复盘片段、创始人判断、近期热点与行业变化。\n"
+            "2. 内容选题：AI先生成3到5个候选选题，人工只选最贴近业务、最容易讲真实内容的1到2个。\n"
+            "3. 脚本初稿：AI生成脚本提纲和口播草稿，但不能直接发布。\n"
+            "4. 人工重写：改成创始人口吻，补真实案例、真实时间、真实判断，删除套话和模板感表达。\n"
+            "5. 发布前质检：确认真实性、自然度、可承接性、合规风险和转化价值。\n"
+            "6. 发布与跟踪：记录发布时间、主题和目标，跟踪播放、互动、评论、私信，并把有效咨询导入线索池。\n"
+            "7. 每日复盘：看哪些内容带来更多咨询，哪些只有播放没有转化，哪些表达更自然。\n\n"
+            "三、角色分工\n"
+            "AI负责选题发散、脚本初稿、标题备选、数据整理和评论初筛；人负责最终选题、最终脚本、发布审核、高价值回复、风险把关和真实性负责。\n\n"
+            "四、内容选题优先级\n"
+            "优先顺序是：真实客户高频问题、最近推进中的真实业务问题、最近成交或丢单原因、能讲出真实判断的行业观点、热点嫁接到业务上的内容。\n\n"
+            "五、内容类型\n"
+            "引流型、信任型、转化型、案例型、观点型内容要配合使用，不能长期只做一种。\n\n"
+            "六、内容增长中心日报\n"
+            "每天至少汇报：今日选题数、今日脚本数、已发布内容数、评论线索数、私信线索数、需要人工接管的高价值咨询、当天复盘结论。"
+        )
+
+    def human_review_checklist_text(self) -> str:
+        return (
+            "内容发布前人工质检清单\n\n"
+            "一、真实性\n"
+            "这条内容必须有真实业务来源，不能编造案例、编造结果、编造客户反馈。\n\n"
+            "二、表达自然度\n"
+            "确认这条内容是不是创始人本人真的会这样说，是否有明显AI套话、过度工整或没有信息量的表达。\n\n"
+            "三、可承接性\n"
+            "确认如果客户私信追问，团队能接住；确认内容不会把自己引到不想接的方向；确认对应服务和观点是真的能提供。\n\n"
+            "四、风险与合规\n"
+            "检查是否有夸大收益、效果承诺、敏感误导内容，是否涉及需要披露或标注的场景。\n\n"
+            "五、转化价值\n"
+            "确认这条内容吸引的是不是你想要的客户，以及它是为引流、信任还是转化服务。\n\n"
+            "六、发布前最后确认\n"
+            "标题自然、封面正常、口播顺、文案像人写的、评论区高频问题有准备。\n\n"
+            "七、不发布条件\n"
+            "明显像AI批量生成、没有真实信息量、有夸大承诺、有虚构案例、可能触发平台高风险、创始人自己都不会当面这样讲。"
+        )
+
+    def publish_content_playbooks(self) -> Dict[str, Any]:
+        service = LeadLoopService()
+        if not service.tables.contents:
+            raise RuntimeError("missing FEISHU_CONTENTS_TABLE_ID")
+
+        published = []
+        for content_id, title, summary in [
+            ("playbook_content_center_sop", "抖音内容增长中心SOP", self.content_center_sop_text()),
+            ("playbook_human_review_checklist", "内容发布前人工质检清单", self.human_review_checklist_text()),
+        ]:
+            fields: Dict[str, Any] = {
+                "内容ID": content_id,
+                "选题标题": title,
+                "内容状态": "已复盘",
+                "发布时间": self._bitable_now(),
+                "复盘结论": summary,
+            }
+            owner_value = service._owner_value()
+            if owner_value:
+                fields["负责人"] = owner_value
+            response = service._create_record(service.tables.contents, fields)
+            record = ((response.get("data") or {}).get("record")) or {}
+            published.append(
+                {
+                    "title": title,
+                    "record_id": record.get("record_id", ""),
+                }
+            )
+        return {"accepted": True, "table": "内容表", "published": published}
 
     def publish_founder_brief(self, include_runtime: bool = True) -> Dict[str, Any]:
         """Publish the executive brief into the Feishu contents table."""

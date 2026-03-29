@@ -82,6 +82,12 @@ python ai_company_cli.py publish-brief
 
 如果你要接到现有 OpenClaw 节奏里，可以把这个文件里的 job 合并到你的定时任务配置中。
 
+也可以直接预览合并结果：
+
+```bash
+python ai_company_cli.py merge-cron --existing cron_jobs.json --incoming ai_company_cron_jobs.json
+```
+
 ## 相关命令
 
 ### 查看运营节奏

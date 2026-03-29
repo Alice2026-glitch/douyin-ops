@@ -5,7 +5,12 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from ai_company_agents import AICompanyOrchestrator, build_growth_center_report, normalize_comment_event, normalize_dm_event
+from ai_company_agents import (
+    AICompanyOrchestrator,
+    build_growth_center_report,
+    normalize_comment_event,
+    normalize_dm_event,
+)
 
 
 class AICompanyOrchestratorTests(unittest.TestCase):
@@ -36,6 +41,28 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         self.assertEqual(playbook["scoring_weights"]["pain_clarity"], 30)
         self.assertIn("pricing", playbook["auto_reply_policy"]["manual_takeover"])
 
+    def test_operating_rhythm_contains_morning_and_evening_briefs(self) -> None:
+        rhythm = self.orchestrator.operating_rhythm()
+        checkpoint_names = [item["name"] for item in rhythm["checkpoints"]]
+        self.assertIn("morning_brief", checkpoint_names)
+        self.assertIn("evening_brief", checkpoint_names)
+
+    def test_douyin_prep_spec_exposes_ingestion_contract(self) -> None:
+        spec = self.orchestrator.douyin_prep_spec()
+        self.assertEqual(spec["activation_condition"], "douyin_icp_ready")
+        self.assertIn("comment_event_fields", spec["ingestion_contract"])
+
+    def test_content_center_policy_exposes_human_review_rules(self) -> None:
+        policy = self.orchestrator.content_center_policy()
+        self.assertIn("AI负责提效", policy["content_center"]["policy"]["principle"])
+        self.assertIn("明显像AI批量生成", policy["douyin_growth"]["policy"]["do_not_publish_if"])
+
+    def test_content_playbook_texts_include_expected_sections(self) -> None:
+        sop = self.orchestrator.content_center_sop_text()
+        checklist = self.orchestrator.human_review_checklist_text()
+        self.assertIn("内容生产流程", sop)
+        self.assertIn("不发布条件", checklist)
+
     def test_publish_founder_brief_uses_contents_table(self) -> None:
         class FakeService:
             def __init__(self) -> None:
@@ -61,16 +88,26 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         self.assertEqual(fake_service.fields["内容状态"], "已复盘")
         self.assertIn("负责人", fake_service.fields)
 
-    def test_operating_rhythm_contains_morning_and_evening_briefs(self) -> None:
-        rhythm = self.orchestrator.operating_rhythm()
-        checkpoint_names = [item["name"] for item in rhythm["checkpoints"]]
-        self.assertIn("morning_brief", checkpoint_names)
-        self.assertIn("evening_brief", checkpoint_names)
+    def test_publish_content_playbooks_uses_contents_table(self) -> None:
+        class FakeService:
+            def __init__(self) -> None:
+                self.tables = type("Tables", (), {"contents": "tbl_contents"})()
+                self.calls = []
 
-    def test_douyin_prep_spec_exposes_ingestion_contract(self) -> None:
-        spec = self.orchestrator.douyin_prep_spec()
-        self.assertEqual(spec["activation_condition"], "douyin_icp_ready")
-        self.assertIn("comment_event_fields", spec["ingestion_contract"])
+            def _owner_value(self):
+                return [{"id": "85682e46"}]
+
+            def _create_record(self, table_id, fields):
+                self.calls.append((table_id, fields))
+                return {"data": {"record": {"record_id": f"rec_{len(self.calls)}"}}}
+
+        fake_service = FakeService()
+        with patch("ai_company_agents.orchestrator.LeadLoopService", return_value=fake_service):
+            result = self.orchestrator.publish_content_playbooks()
+
+        self.assertTrue(result["accepted"])
+        self.assertEqual(len(result["published"]), 2)
+        self.assertEqual(len(fake_service.calls), 2)
 
 
 class DouyinPrepTests(unittest.TestCase):
