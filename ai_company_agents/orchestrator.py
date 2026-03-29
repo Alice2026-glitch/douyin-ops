@@ -424,41 +424,41 @@ class AICompanyOrchestrator:
         lines: List[str] = []
         lines.append(f"汇报对象：{brief['interface_agent']}")
         lines.append("")
-        lines.append("今日摘要：")
+        lines.append("一、今天概况")
         for item in brief.get("today_summary", []):
             lines.append(f"- {item}")
         lines.append("")
-        lines.append("优先动作：")
+        lines.append("二、你今天最该盯的事")
         for item in brief.get("priority_actions", []):
             lines.append(f"- {item}")
         blocked_items = brief.get("blocked_items", [])
         if blocked_items:
             lines.append("")
-            lines.append("当前阻塞：")
+            lines.append("三、当前卡点")
             for item in blocked_items:
                 lines.append(f"- {item['agent']}: {item['reason']}")
         growth_updates = brief.get("growth_updates", [])
         if growth_updates:
             lines.append("")
-            lines.append("增长更新：")
+            lines.append("四、增长侧更新")
             for item in growth_updates:
                 lines.append(f"- {item['agent']}: {item['summary']}")
         delivery_updates = brief.get("delivery_updates", [])
         if delivery_updates:
             lines.append("")
-            lines.append("交付更新：")
+            lines.append("五、交付侧更新")
             for item in delivery_updates:
                 lines.append(f"- {item['agent']}: {item['summary']}")
         runtime = brief.get("runtime", {})
         lead_runtime = runtime.get("lead_loop", {})
         if lead_runtime:
             lines.append("")
-            lines.append("实时状态：")
+            lines.append("六、实时数据")
             if lead_runtime.get("healthy") is True:
-                lines.append(f"- 最新线索: {lead_runtime.get('latest_lead_id', '') or '无'}")
-                lines.append(f"- 最新任务: {lead_runtime.get('latest_task_id', '') or '无'}")
-                lines.append(f"- 超时任务: {lead_runtime.get('overdue_count', 0)}")
-                lines.append(f"- 升级任务: {lead_runtime.get('escalated_count', 0)}")
+                lines.append(f"- 最新线索：{lead_runtime.get('latest_lead_id', '') or '无'}")
+                lines.append(f"- 最新任务：{lead_runtime.get('latest_task_id', '') or '无'}")
+                lines.append(f"- 超时任务：{lead_runtime.get('overdue_count', 0)}")
+                lines.append(f"- 升级任务：{lead_runtime.get('escalated_count', 0)}")
             else:
                 lines.append(f"- lead_loop: {lead_runtime.get('error', 'unknown error')}")
         return "\n".join(lines)

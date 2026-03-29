@@ -1,0 +1,59 @@
+{
+  "jobs": [
+    {
+      "name": "douyin-hot-spot-monitor",
+      "schedule": {
+        "kind": "every",
+        "everyMs": 1800000
+      },
+      "payload": {
+        "kind": "systemEvent",
+        "text": "python E:\\Agent1\\douyin_ops\\main.py hot --push"
+      },
+      "sessionTarget": "main",
+      "enabled": true
+    },
+    {
+      "name": "douyin-daily-report",
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 15 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "payload": {
+        "kind": "systemEvent",
+        "text": "python E:\\Agent1\\douyin_ops\\main.py report --push"
+      },
+      "sessionTarget": "main",
+      "enabled": true
+    },
+    {
+      "name": "ai-company-morning-brief",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "payload": {
+        "kind": "systemEvent",
+        "text": "python E:\\AI\\codex\\repo_eval\\ai_company_cli.py publish-brief --offline"
+      },
+      "sessionTarget": "main",
+      "enabled": true
+    },
+    {
+      "name": "ai-company-evening-brief",
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 20 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "payload": {
+        "kind": "systemEvent",
+        "text": "python E:\\AI\\codex\\repo_eval\\ai_company_cli.py publish-brief"
+      },
+      "sessionTarget": "main",
+      "enabled": true
+    }
+  ]
+}

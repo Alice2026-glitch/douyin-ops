@@ -10,6 +10,7 @@ from ai_company_agents import (
     build_growth_center_report,
     ingest_douyin_event,
     merge_job_files,
+    write_merged_job_file,
     normalize_comment_event,
     normalize_dm_event,
 )
@@ -32,6 +33,10 @@ def build_parser() -> argparse.ArgumentParser:
     merge = sub.add_parser("merge-cron", help="merge AI company cron jobs into an existing cron config")
     merge.add_argument("--existing", default="cron_jobs.json")
     merge.add_argument("--incoming", default="ai_company_cron_jobs.json")
+    export = sub.add_parser("export-merged-cron", help="write the merged cron config to a file")
+    export.add_argument("--existing", default="cron_jobs.json")
+    export.add_argument("--incoming", default="ai_company_cron_jobs.json")
+    export.add_argument("--output", default="cron_jobs_merged.json")
 
     brief = sub.add_parser("brief", help="build the founder-facing brief")
     brief.add_argument("--offline", action="store_true", help="skip live runtime checks")
@@ -84,6 +89,9 @@ def main() -> int:
         return 0
     if args.command == "merge-cron":
         print(dump_json(merge_job_files(args.existing, args.incoming)))
+        return 0
+    if args.command == "export-merged-cron":
+        print(dump_json(write_merged_job_file(args.existing, args.incoming, args.output)))
         return 0
     if args.command == "brief":
         print(dump_json(orchestrator.founder_brief(include_runtime=not args.offline)))

@@ -29,3 +29,13 @@ def merge_job_files(existing_path: str | Path, incoming_path: str | Path) -> Dic
         "incoming_count": len(incoming_jobs),
         "merged_count": len(merged_jobs),
     }
+
+
+def write_merged_job_file(existing_path: str | Path, incoming_path: str | Path, output_path: str | Path) -> Dict[str, Any]:
+    merged = merge_job_files(existing_path, incoming_path)
+    target = Path(output_path)
+    target.write_text(json.dumps({"jobs": merged["jobs"]}, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        **merged,
+        "output_path": str(target),
+    }

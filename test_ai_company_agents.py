@@ -11,6 +11,7 @@ from ai_company_agents import (
     normalize_comment_event,
     normalize_dm_event,
 )
+from ai_company_agents.cron_tools import merge_job_files
 
 
 class AICompanyOrchestratorTests(unittest.TestCase):
@@ -62,6 +63,7 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         checklist = self.orchestrator.human_review_checklist_text()
         self.assertIn("内容生产流程", sop)
         self.assertIn("不发布条件", checklist)
+        self.assertIn("你今天最该盯的事", self.orchestrator._render_brief_text(self.orchestrator.founder_brief(include_runtime=False)))
 
     def test_publish_founder_brief_uses_contents_table(self) -> None:
         class FakeService:
@@ -145,6 +147,15 @@ class DouyinPrepTests(unittest.TestCase):
         )
         self.assertIn("评论线索数：5", report)
         self.assertIn("备案未完成", report)
+
+
+class CronToolsTests(unittest.TestCase):
+    def test_merge_job_files_keeps_existing_and_incoming_jobs(self) -> None:
+        merged = merge_job_files("cron_jobs.json", "ai_company_cron_jobs.json")
+        names = [job["name"] for job in merged["jobs"]]
+        self.assertIn("douyin-hot-spot-monitor", names)
+        self.assertIn("ai-company-morning-brief", names)
+        self.assertEqual(merged["merged_count"], 4)
 
 
 if __name__ == "__main__":
