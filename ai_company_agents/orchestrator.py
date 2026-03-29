@@ -32,6 +32,9 @@ class AgentSpec:
     tiers: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     auto_reply_policy: Dict[str, List[str]] = field(default_factory=dict)
     reporting_policy: Dict[str, Any] = field(default_factory=dict)
+    daily_brief_template: Dict[str, Any] = field(default_factory=dict)
+    operating_rhythm: Dict[str, Any] = field(default_factory=dict)
+    ingestion_contract: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "AgentSpec":
@@ -50,6 +53,9 @@ class AgentSpec:
         payload.setdefault("tiers", {})
         payload.setdefault("auto_reply_policy", {})
         payload.setdefault("reporting_policy", {})
+        payload.setdefault("daily_brief_template", {})
+        payload.setdefault("operating_rhythm", {})
+        payload.setdefault("ingestion_contract", {})
         return cls(**payload)
 
 
@@ -203,6 +209,50 @@ class AICompanyOrchestrator:
             "scoring_weights": sales.scoring_weights,
             "tiers": sales.tiers,
             "auto_reply_policy": sales.auto_reply_policy,
+        }
+
+    def operating_rhythm(self) -> Dict[str, Any]:
+        hub = self.agents["executive_hub"]
+        return {
+            "interface_agent": hub.display_name,
+            "timezone": hub.operating_rhythm.get("timezone", "Asia/Shanghai"),
+            "checkpoints": [
+                {
+                    "name": "morning_brief",
+                    "time": hub.operating_rhythm.get("morning_brief_time", "09:00"),
+                    "action": "publish founder brief",
+                    "command": "python ai_company_cli.py publish-brief --offline",
+                },
+                {
+                    "name": "noon_checkpoint",
+                    "time": hub.operating_rhythm.get("noon_checkpoint_time", "13:00"),
+                    "action": "review sales/playbook and blocked items",
+                    "command": "python ai_company_cli.py brief",
+                },
+                {
+                    "name": "evening_brief",
+                    "time": hub.operating_rhythm.get("evening_brief_time", "20:30"),
+                    "action": "publish live founder brief",
+                    "command": "python ai_company_cli.py publish-brief",
+                },
+            ],
+        }
+
+    def douyin_prep_spec(self) -> Dict[str, Any]:
+        spec = self.agents["douyin_growth_agent"]
+        return {
+            "agent": spec.display_name,
+            "enabled": spec.enabled,
+            "activation_condition": spec.activation_condition,
+            "report_to": spec.report_to,
+            "ingestion_contract": spec.ingestion_contract,
+            "recommended_flow": [
+                "抖音评论/私信事件进入预接入层",
+                "预接入层标准化字段",
+                "识别有效线索后调用 LeadLoopService.ingest_message",
+                "内容增长中心汇总抖音线索和内容数据",
+                "总控Agent统一向创始人汇报",
+            ],
         }
 
     def publish_founder_brief(self, include_runtime: bool = True) -> Dict[str, Any]:

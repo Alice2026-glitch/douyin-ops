@@ -1,0 +1,77 @@
+"""Preparation helpers for future Douyin comment/DM ingestion."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Dict
+
+
+@dataclass
+class DouyinLeadEvent:
+    event_type: str
+    event_id: str
+    text: str
+    sender_name: str
+    source_channel: str
+    raw_event: Dict[str, Any]
+
+    def as_ingest_payload(self) -> Dict[str, Any]:
+        return {
+            "event_type": self.event_type,
+            "event_id": self.event_id,
+            "text": self.text,
+            "sender_name": self.sender_name,
+            "source_channel": self.source_channel,
+            "raw_event": self.raw_event,
+        }
+
+
+def normalize_comment_event(event: Dict[str, Any]) -> DouyinLeadEvent:
+    comment_id = str(event.get("comment_id") or event.get("item_id") or event.get("event_id") or "").strip()
+    text = str(event.get("content") or event.get("text") or "").strip()
+    sender_name = str(event.get("nickname") or event.get("user_name") or "抖音评论用户").strip()
+    return DouyinLeadEvent(
+        event_type="douyin_comment_lead",
+        event_id=comment_id or "unknown_comment_event",
+        text=text,
+        sender_name=sender_name,
+        source_channel="抖音评论",
+        raw_event=event,
+    )
+
+
+def normalize_dm_event(event: Dict[str, Any]) -> DouyinLeadEvent:
+    conversation_id = str(event.get("conversation_id") or event.get("message_id") or event.get("event_id") or "").strip()
+    text = str(event.get("content") or event.get("text") or "").strip()
+    sender_name = str(event.get("nickname") or event.get("user_name") or "抖音私信用户").strip()
+    return DouyinLeadEvent(
+        event_type="douyin_dm_lead",
+        event_id=conversation_id or "unknown_dm_event",
+        text=text,
+        sender_name=sender_name,
+        source_channel="抖音私信",
+        raw_event=event,
+    )
+
+
+def build_growth_center_report(
+    *,
+    date_label: str,
+    topic_count: int,
+    script_count: int,
+    comment_leads: int,
+    dm_leads: int,
+    notes: str = "",
+) -> str:
+    lines = [
+        f"日期：{date_label}",
+        "",
+        "抖音预备汇报：",
+        f"- 今日选题数：{topic_count}",
+        f"- 今日脚本数：{script_count}",
+        f"- 评论线索数：{comment_leads}",
+        f"- 私信线索数：{dm_leads}",
+    ]
+    if notes:
+        lines.extend(["", "备注：", notes])
+    return "\n".join(lines)

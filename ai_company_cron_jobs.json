@@ -1,0 +1,32 @@
+{
+  "jobs": [
+    {
+      "name": "ai-company-morning-brief",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "payload": {
+        "kind": "systemEvent",
+        "text": "python E:\\AI\\codex\\repo_eval\\ai_company_cli.py publish-brief --offline"
+      },
+      "sessionTarget": "main",
+      "enabled": true
+    },
+    {
+      "name": "ai-company-evening-brief",
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 20 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "payload": {
+        "kind": "systemEvent",
+        "text": "python E:\\AI\\codex\\repo_eval\\ai_company_cli.py publish-brief"
+      },
+      "sessionTarget": "main",
+      "enabled": true
+    }
+  ]
+}

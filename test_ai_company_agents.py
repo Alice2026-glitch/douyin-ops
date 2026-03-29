@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from ai_company_agents import AICompanyOrchestrator
+from ai_company_agents import AICompanyOrchestrator, build_growth_center_report, normalize_comment_event, normalize_dm_event
 
 
 class AICompanyOrchestratorTests(unittest.TestCase):
@@ -60,6 +60,54 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         self.assertIn("总控Agent日报", fake_service.fields["选题标题"])
         self.assertEqual(fake_service.fields["内容状态"], "已复盘")
         self.assertIn("负责人", fake_service.fields)
+
+    def test_operating_rhythm_contains_morning_and_evening_briefs(self) -> None:
+        rhythm = self.orchestrator.operating_rhythm()
+        checkpoint_names = [item["name"] for item in rhythm["checkpoints"]]
+        self.assertIn("morning_brief", checkpoint_names)
+        self.assertIn("evening_brief", checkpoint_names)
+
+    def test_douyin_prep_spec_exposes_ingestion_contract(self) -> None:
+        spec = self.orchestrator.douyin_prep_spec()
+        self.assertEqual(spec["activation_condition"], "douyin_icp_ready")
+        self.assertIn("comment_event_fields", spec["ingestion_contract"])
+
+
+class DouyinPrepTests(unittest.TestCase):
+    def test_normalize_comment_event(self) -> None:
+        event = normalize_comment_event(
+            {
+                "comment_id": "cmt_001",
+                "content": "想咨询一下报价",
+                "nickname": "抖音用户A",
+            }
+        )
+        self.assertEqual(event.event_type, "douyin_comment_lead")
+        self.assertEqual(event.source_channel, "抖音评论")
+        self.assertEqual(event.sender_name, "抖音用户A")
+
+    def test_normalize_dm_event(self) -> None:
+        event = normalize_dm_event(
+            {
+                "conversation_id": "dm_001",
+                "content": "可以介绍下方案吗",
+                "nickname": "抖音用户B",
+            }
+        )
+        self.assertEqual(event.event_type, "douyin_dm_lead")
+        self.assertEqual(event.source_channel, "抖音私信")
+
+    def test_growth_center_report_template(self) -> None:
+        report = build_growth_center_report(
+            date_label="2026-03-29",
+            topic_count=3,
+            script_count=2,
+            comment_leads=5,
+            dm_leads=1,
+            notes="备案未完成",
+        )
+        self.assertIn("评论线索数：5", report)
+        self.assertIn("备案未完成", report)
 
 
 if __name__ == "__main__":

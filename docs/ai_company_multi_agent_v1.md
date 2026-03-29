@@ -138,6 +138,12 @@
   编排器，负责读取配置、整理可复用入口、输出创始人简报，并可发布到飞书内容表。
 - `ai_company_cli.py`
   命令行入口。
+- `ai_company_cron_jobs.json`
+  总控日报的每日节奏定时任务模板。
+- `docs/ai_company_daily_rhythm.md`
+  总控日报固定模板和每日运营节奏说明。
+- `docs/douyin_ingestion_prep.md`
+  抖音评论/私信预接入规范。
 
 ## 当前可运行命令
 
@@ -196,6 +202,25 @@ python ai_company_cli.py publish-brief --offline
 - `选题标题` 写入 `总控Agent日报 YYYY-MM-DD`
 - `复盘结论` 写入简报正文
 - `内容状态` 标记为 `已复盘`
+
+### 查看每日运营节奏
+
+```bash
+python ai_company_cli.py operating-rhythm
+```
+
+### 查看抖音预接入规范
+
+```bash
+python ai_company_cli.py douyin-prep-spec
+```
+
+### 预览抖音评论/私信如何映射到 lead_loop
+
+```bash
+python ai_company_cli.py douyin-preview --event-type comment --text "想咨询一下报价" --sender "抖音用户A"
+python ai_company_cli.py douyin-preview --event-type dm --text "可以介绍下方案吗" --sender "抖音用户B"
+```
 
 ## 抖音备案完成后的扩展点
 

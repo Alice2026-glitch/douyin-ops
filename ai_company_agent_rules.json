@@ -17,7 +17,24 @@
       "blocked_items",
       "growth_updates",
       "delivery_updates"
-    ]
+    ],
+    "daily_brief_template": {
+      "title_prefix": "总控Agent日报",
+      "required_sections": [
+        "today_summary",
+        "priority_actions",
+        "blocked_items",
+        "growth_updates",
+        "delivery_updates",
+        "runtime"
+      ]
+    },
+    "operating_rhythm": {
+      "morning_brief_time": "09:00",
+      "noon_checkpoint_time": "13:00",
+      "evening_brief_time": "20:30",
+      "timezone": "Asia/Shanghai"
+    }
   },
   "lead_intake_agent": {
     "name": "lead_intake_agent",
@@ -156,6 +173,30 @@
       "comment_stream",
       "dm_stream"
     ],
+    "ingestion_contract": {
+      "comment_event_fields": [
+        "event_id",
+        "comment_id",
+        "content",
+        "nickname",
+        "aweme_id",
+        "created_at"
+      ],
+      "dm_event_fields": [
+        "event_id",
+        "conversation_id",
+        "content",
+        "nickname",
+        "open_id",
+        "created_at"
+      ],
+      "lead_loop_mapping": {
+        "text": "content",
+        "sender": "nickname",
+        "source_comment": "抖音评论",
+        "source_dm": "抖音私信"
+      }
+    },
     "outputs": [
       "topic_plan",
       "content_scripts",
