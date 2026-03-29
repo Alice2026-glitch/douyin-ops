@@ -1,0 +1,166 @@
+{
+  "executive_hub": {
+    "name": "executive_hub",
+    "display_name": "总控对接Agent",
+    "purpose": "唯一与创始人对接，汇总后台 agents 的状态、风险、机会和下一步动作。",
+    "reports_to_founder": true,
+    "children": [
+      "lead_intake_agent",
+      "sales_conversion_agent",
+      "delivery_ops_agent",
+      "growth_reporting_agent",
+      "douyin_growth_agent"
+    ],
+    "output_sections": [
+      "today_summary",
+      "priority_actions",
+      "blocked_items",
+      "growth_updates",
+      "delivery_updates"
+    ]
+  },
+  "lead_intake_agent": {
+    "name": "lead_intake_agent",
+    "display_name": "线索接待Agent",
+    "enabled": true,
+    "owner": "lead_loop",
+    "purpose": "接住新线索、自动首轮回复、提取关键信息、创建线索和任务。",
+    "triggers": [
+      "feishu_dm",
+      "feishu_group_mention",
+      "feishu_form",
+      "douyin_comment_lead",
+      "douyin_dm_lead"
+    ],
+    "outputs": [
+      "new_lead_records",
+      "first_followup_tasks",
+      "handoff_to_sales"
+    ]
+  },
+  "sales_conversion_agent": {
+    "name": "sales_conversion_agent",
+    "display_name": "销售推进Agent",
+    "enabled": true,
+    "owner": "lead_loop",
+    "purpose": "客户分层、跟进推进、报价建议、人工接管判断。",
+    "inputs": [
+      "lead_records",
+      "conversation_history",
+      "pricing_policy",
+      "customer_scoring"
+    ],
+    "outputs": [
+      "reply_suggestions",
+      "manual_takeover_flags",
+      "quote_ready_flags"
+    ],
+    "scoring_weights": {
+      "pain_clarity": 30,
+      "budget_maturity": 25,
+      "decision_efficiency": 25,
+      "response_quality": 20
+    },
+    "tiers": {
+      "A": {
+        "min_score": 80,
+        "recommended_offer": "2999_trial_or_standard",
+        "followup_sla_hours": 12
+      },
+      "B": {
+        "min_score": 60,
+        "recommended_offer": "1999_trial",
+        "followup_sla_hours": 24
+      },
+      "C": {
+        "min_score": 40,
+        "recommended_offer": "999_trial_or_nurture",
+        "followup_sla_hours": 72
+      },
+      "D": {
+        "min_score": 0,
+        "recommended_offer": "do_not_deep_follow",
+        "followup_sla_hours": 168
+      }
+    },
+    "auto_reply_policy": {
+      "auto_send": [
+        "first_contact",
+        "three_key_questions",
+        "missing_info_prompt",
+        "basic_objection_soft_reply",
+        "idle_followup_ping"
+      ],
+      "manual_takeover": [
+        "pricing",
+        "custom_solution",
+        "contract_or_payment",
+        "high_value_customer",
+        "negative_emotion",
+        "explicit_delivery_commitment"
+      ]
+    }
+  },
+  "delivery_ops_agent": {
+    "name": "delivery_ops_agent",
+    "display_name": "交付推进Agent",
+    "enabled": true,
+    "owner": "lead_loop",
+    "purpose": "成交后创建项目、拆交付任务、跟踪交付节点、汇总交付风险。",
+    "inputs": [
+      "won_leads",
+      "project_scope",
+      "delivery_templates"
+    ],
+    "outputs": [
+      "project_tasks",
+      "delivery_status",
+      "project_risks"
+    ]
+  },
+  "growth_reporting_agent": {
+    "name": "growth_reporting_agent",
+    "display_name": "内容增长中心",
+    "enabled": true,
+    "owner": "hybrid",
+    "purpose": "汇总线索、成交、内容和系统状态，每天向总控Agent汇报。",
+    "report_to": "executive_hub",
+    "reporting_policy": {
+      "publish_channel": "feishu_bitable_contents_table",
+      "brief_title_prefix": "总控Agent日报",
+      "include_sections": [
+        "today_summary",
+        "priority_actions",
+        "blocked_items",
+        "growth_updates",
+        "delivery_updates"
+      ]
+    },
+    "outputs": [
+      "daily_growth_brief",
+      "channel_summary",
+      "followup_alerts"
+    ]
+  },
+  "douyin_growth_agent": {
+    "name": "douyin_growth_agent",
+    "display_name": "抖音运营Agent",
+    "enabled": false,
+    "activation_condition": "douyin_icp_ready",
+    "owner": "douyin_ops",
+    "purpose": "负责抖音选题、脚本、数据复盘、评论私信线索识别，并向内容增长中心汇报。",
+    "report_to": "growth_reporting_agent",
+    "inputs": [
+      "hot_topics",
+      "video_stats",
+      "comment_stream",
+      "dm_stream"
+    ],
+    "outputs": [
+      "topic_plan",
+      "content_scripts",
+      "douyin_leads",
+      "weekly_growth_report"
+    ]
+  }
+}
