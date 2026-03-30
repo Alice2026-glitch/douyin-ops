@@ -1,10 +1,39 @@
-"""Helpers for merging AI company jobs into existing cron config."""
+"""Helpers for building and merging OpenClaw cron configs."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Any, Dict, List
+
+DEFAULT_ROOTS = {
+    "repo_eval_root": "E:\\AI\\codex\\repo_eval",
+    "douyin_ops_root": "E:\\Agent1\\douyin_ops",
+}
+
+
+def default_root_config() -> Dict[str, str]:
+    return dict(DEFAULT_ROOTS)
+
+
+def launcher_command(job_name: str) -> str:
+    return (
+        "powershell -NoProfile -ExecutionPolicy Bypass "
+        '-File "C:\\Users\\Administrator\\.stepclaw\\run_openclaw_job.ps1" '
+        f'-JobName "{job_name}"'
+    )
+
+
+def with_launcher(job: Dict[str, Any]) -> Dict[str, Any]:
+    updated = dict(job)
+    payload = dict(updated.get("payload", {}))
+    payload["text"] = launcher_command(str(updated["name"]))
+    updated["payload"] = payload
+    return updated
+
+
+def apply_launcher(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [with_launcher(job) for job in jobs]
 
 
 def load_jobs(path: str | Path) -> List[Dict[str, Any]]:
@@ -38,4 +67,14 @@ def write_merged_job_file(existing_path: str | Path, incoming_path: str | Path, 
     return {
         **merged,
         "output_path": str(target),
+    }
+
+
+def write_root_config(path: str | Path, roots: Dict[str, str] | None = None) -> Dict[str, Any]:
+    target = Path(path)
+    payload = roots or default_root_config()
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "output_path": str(target),
+        "roots": payload,
     }

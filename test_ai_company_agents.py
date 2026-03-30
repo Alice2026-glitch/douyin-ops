@@ -11,14 +11,25 @@ from unittest.mock import patch
 from ai_company_agents import (
     AICompanyOrchestrator,
     build_growth_center_report,
+    classify_request,
     ingest_xiaohongshu_event,
     normalize_comment_event,
     normalize_dm_event,
+    preview_route,
     normalize_xiaohongshu_comment_event,
     normalize_xiaohongshu_dm_event,
 )
-from ai_company_agents.cron_tools import merge_job_files
+from ai_company_agents.cron_tools import apply_launcher, default_root_config, merge_job_files
 from ai_company_agents.douyin_prep import load_json_file, load_json_payload, unwrap_webhook_payload
+from task_state_store import create_task
+from task_state_store import _rebuild_index
+from scripts.codex_task_runner import _dedupe_paths
+from scripts.codex_task_runner import _runtime_env, RUNTIME_CODEX_HOME
+from scripts.codex_task_runner import _extract_json_object, QWEN_FALLBACK_MODEL
+from scripts.codex_task_runner import _collect_local_file_context
+from scripts.openclaw_main_bridge import finalize_task_for_reply
+from scripts.feishu_task_entry import build_task_result
+from scripts.feishu_task_reply import build_reply_result
 
 
 class AICompanyOrchestratorTests(unittest.TestCase):
@@ -58,6 +69,66 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         self.assertIn("morning_brief", checkpoint_names)
         self.assertIn("evening_brief", checkpoint_names)
 
+    def test_fixed_tasks_cover_five_active_agents(self) -> None:
+        fixed = self.orchestrator.fixed_agent_tasks()
+        agents = [item["agent"] for item in fixed["agents"]]
+        self.assertEqual(len(agents), 5)
+        self.assertIn("lead_intake_agent", agents)
+        self.assertIn("sales_conversion_agent", agents)
+        self.assertIn("delivery_ops_agent", agents)
+        self.assertIn("growth_reporting_agent", agents)
+        self.assertIn("executive_hub", agents)
+
+    def test_health_protocol_exposes_required_fields(self) -> None:
+        protocol = self.orchestrator.health_protocol()
+        self.assertEqual(protocol["meta"]["version"], "v1")
+        self.assertIn("role_id", protocol["required_fields"])
+        self.assertIn("normal", protocol["status_rules"])
+
+    def test_health_check_snapshot_marks_missing_and_manual_roles(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            state = root / ".openclaw_vanilla"
+            (state / "agents" / "main" / "agent").mkdir(parents=True)
+            (state / "agents" / "video" / "agent").mkdir(parents=True)
+            (state / "agents" / "trading" / "agent").mkdir(parents=True)
+            (state / "agents" / "testing" / "agent").mkdir(parents=True)
+            (state / "workspace").mkdir(parents=True)
+            (state / "workspace" / "video_ops").mkdir()
+            (state / "workspace" / "trading_ops").mkdir()
+            (state / "workspace" / "manager").mkdir()
+            config_path = state / "openclaw.json"
+            config_path.write_text(
+                json.dumps(
+                    {
+                        "agents": {
+                            "list": [
+                                {"id": "main", "workspace": str(state / "workspace")},
+                                {"id": "video", "workspace": str(state / "workspace" / "video_ops")},
+                                {"id": "trading", "workspace": str(state / "workspace" / "trading_ops")},
+                                {"id": "testing", "workspace": str(state / "workspace" / "manager")},
+                                {"id": "cloud", "workspace": str(state / "workspace" / "cloud_ops")}
+                            ]
+                        },
+                        "bindings": [
+                            {"agentId": "main", "match": {"accountId": "production"}},
+                            {"agentId": "video", "match": {"accountId": "video"}},
+                            {"agentId": "trading", "match": {"accountId": "research"}},
+                            {"agentId": "testing", "match": {"accountId": "testing"}}
+                        ]
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            snapshot = self.orchestrator.health_check_snapshot(openclaw_config_path=str(config_path))
+
+        roles = {item["role_id"]: item for item in snapshot["roles"]}
+        self.assertEqual(roles["production_hub"]["status"], "normal")
+        self.assertEqual(roles["cloud_node"]["status"], "degraded")
+        self.assertEqual(roles["public_sentinel"]["status"], "manual_review")
+
     def test_douyin_prep_spec_exposes_ingestion_contract(self) -> None:
         spec = self.orchestrator.douyin_prep_spec()
         self.assertEqual(spec["activation_condition"], "douyin_icp_ready")
@@ -93,6 +164,7 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         class FakeService:
             def __init__(self) -> None:
                 self.tables = type("Tables", (), {"contents": "tbl_contents"})()
+                self.updated = []
 
             def _owner_value(self):
                 return [{"id": "85682e46"}]
@@ -101,6 +173,13 @@ class AICompanyOrchestratorTests(unittest.TestCase):
                 self.table_id = table_id
                 self.fields = fields
                 return {"data": {"record": {"record_id": "rec_brief_1"}}}
+
+            def _find_record_by_field(self, table_id, field_name, expected_value):
+                return None
+
+            def _update_record(self, table_id, record_id, fields):
+                self.updated.append((table_id, record_id, fields))
+                return {"data": {"record": {"record_id": record_id}}}
 
         fake_service = FakeService()
         with patch("ai_company_agents.orchestrator.LeadLoopService", return_value=fake_service):
@@ -119,6 +198,7 @@ class AICompanyOrchestratorTests(unittest.TestCase):
             def __init__(self) -> None:
                 self.tables = type("Tables", (), {"contents": "tbl_contents"})()
                 self.calls = []
+                self.updated = []
 
             def _owner_value(self):
                 return [{"id": "85682e46"}]
@@ -127,6 +207,13 @@ class AICompanyOrchestratorTests(unittest.TestCase):
                 self.calls.append((table_id, fields))
                 return {"data": {"record": {"record_id": f"rec_{len(self.calls)}"}}}
 
+            def _find_record_by_field(self, table_id, field_name, expected_value):
+                return None
+
+            def _update_record(self, table_id, record_id, fields):
+                self.updated.append((table_id, record_id, fields))
+                return {"data": {"record": {"record_id": record_id}}}
+
         fake_service = FakeService()
         with patch("ai_company_agents.orchestrator.LeadLoopService", return_value=fake_service):
             result = self.orchestrator.publish_content_playbooks()
@@ -134,6 +221,115 @@ class AICompanyOrchestratorTests(unittest.TestCase):
         self.assertTrue(result["accepted"])
         self.assertEqual(len(result["published"]), 2)
         self.assertEqual(len(fake_service.calls), 2)
+
+    def test_publish_production_hub_snapshot_writes_contents_and_knowledge(self) -> None:
+        class FakeService:
+            def __init__(self) -> None:
+                self.tables = type(
+                    "Tables",
+                    (),
+                    {
+                        "contents": "tbl_contents",
+                        "knowledge": "tbl_knowledge",
+                        "projects": "tbl_projects",
+                    },
+                )()
+                self.calls = []
+                self.updated = []
+
+            def _owner_value(self):
+                return [{"id": "85682e46"}]
+
+            def _create_record(self, table_id, fields):
+                self.calls.append((table_id, fields))
+                return {"data": {"record": {"record_id": f"rec_{len(self.calls)}"}}}
+
+            def _find_record_by_field(self, table_id, field_name, expected_value):
+                return None
+
+            def _update_record(self, table_id, record_id, fields):
+                self.updated.append((table_id, record_id, fields))
+                return {"data": {"record": {"record_id": record_id}}}
+
+            def latest_records(self, target="both"):
+                return {
+                    "lead": {"fields": {"线索ID": "lead_001"}},
+                    "task": {"fields": {"任务ID": "task_001"}},
+                }
+
+            def scan_overdue(self):
+                return {"overdue_count": 1, "escalated_count": 1}
+
+            def daily_report(self):
+                return {
+                    "loop_name": "lead_followup_loop",
+                    "generated_at": "2026-03-30T12:00:00Z",
+                    "summary": "lead loop ok",
+                }
+
+        fake_service = FakeService()
+        with patch("ai_company_agents.orchestrator.LeadLoopService", return_value=fake_service):
+            result = self.orchestrator.publish_production_hub_snapshot(include_runtime=False)
+
+        self.assertTrue(result["accepted"])
+        self.assertIn("contents", result["published"])
+        self.assertIn("knowledge", result["published"])
+        self.assertEqual(len(fake_service.calls), 2)
+
+    def test_run_fixed_task_growth_reporting_uses_production_hub(self) -> None:
+        with patch.object(self.orchestrator, "publish_production_hub_snapshot", return_value={"accepted": True, "task": "growth-reporting-sync"}) as mocked:
+            result = self.orchestrator.run_fixed_task("growth-reporting-sync", include_runtime=False)
+        self.assertTrue(result["accepted"])
+        mocked.assert_called_once()
+
+    def test_upsert_founder_brief_updates_existing_same_day_record(self) -> None:
+        class FakeService:
+            def __init__(self) -> None:
+                self.tables = type("Tables", (), {"contents": "tbl_contents"})()
+                self.updated = []
+
+            def _owner_value(self):
+                return [{"id": "85682e46"}]
+
+            def _find_record_by_field(self, table_id, field_name, expected_value):
+                return {"record_id": "rec_existing"}
+
+            def _update_record(self, table_id, record_id, fields):
+                self.updated.append((table_id, record_id, fields))
+                return {"data": {"record": {"record_id": record_id}}}
+
+            def _create_record(self, table_id, fields):
+                raise AssertionError("should update existing brief instead of creating")
+
+        fake_service = FakeService()
+        with patch("ai_company_agents.orchestrator.LeadLoopService", return_value=fake_service):
+            result = self.orchestrator.publish_founder_brief(include_runtime=False)
+
+        self.assertEqual(result["record_id"], "rec_existing")
+        self.assertEqual(len(fake_service.updated), 1)
+
+    def test_cleanup_known_duplicate_publications_deletes_given_record_ids(self) -> None:
+        class FakeClient:
+            def __init__(self) -> None:
+                self.deleted = []
+
+            def delete_record(self, table_id, record_id):
+                self.deleted.append((table_id, record_id))
+                return {"code": 0}
+
+        class FakeService:
+            def __init__(self) -> None:
+                self.tables = type("Tables", (), {"contents": "tbl_contents", "knowledge": "tbl_knowledge"})()
+                self.client = FakeClient()
+
+        fake_service = FakeService()
+        with patch("ai_company_agents.orchestrator.LeadLoopService", return_value=fake_service):
+            result = self.orchestrator.cleanup_known_duplicate_publications(
+                {"contents": ["rec_a"], "knowledge": ["rec_b"]}
+            )
+
+        self.assertTrue(result["accepted"])
+        self.assertEqual(fake_service.client.deleted, [("tbl_contents", "rec_a"), ("tbl_knowledge", "rec_b")])
 
 
 class ChannelPrepTests(unittest.TestCase):
@@ -245,7 +441,253 @@ class CronToolsTests(unittest.TestCase):
         names = [job["name"] for job in merged["jobs"]]
         self.assertIn("douyin-hot-spot-monitor", names)
         self.assertIn("ai-company-morning-brief", names)
-        self.assertEqual(merged["merged_count"], 4)
+        self.assertIn("ai-company-growth-reporting-sync", names)
+        self.assertEqual(merged["merged_count"], 8)
+
+    def test_apply_launcher_rewrites_payload_text(self) -> None:
+        jobs = apply_launcher(
+            [
+                {
+                    "name": "douyin-hot-spot-monitor",
+                    "payload": {"kind": "systemEvent", "text": "python main.py hot --push"},
+                }
+            ]
+        )
+        self.assertIn("run_openclaw_job.ps1", jobs[0]["payload"]["text"])
+        self.assertIn("douyin-hot-spot-monitor", jobs[0]["payload"]["text"])
+
+    def test_default_root_config_contains_known_roots(self) -> None:
+        roots = default_root_config()
+        self.assertEqual(roots["repo_eval_root"], "E:\\AI\\codex\\repo_eval")
+        self.assertEqual(roots["douyin_ops_root"], "E:\\Agent1\\douyin_ops")
+
+
+class TaskRouterTests(unittest.TestCase):
+    def test_classify_request_routes_code_work_to_codex(self) -> None:
+        route = classify_request("让 Codex 在本地修复这个配置并验证")
+        self.assertEqual(route.domain, "codex_execution")
+        self.assertEqual(route.executor, "codex")
+
+    def test_preview_route_routes_growth_work_to_growth_center(self) -> None:
+        route = preview_route("生成今天的抖音内容复盘日报")
+        self.assertEqual(route["domain"], "growth_center")
+        self.assertEqual(route["executor"], "main")
+
+
+class TaskStateStoreTests(unittest.TestCase):
+    def test_create_task_generates_unique_ids(self) -> None:
+        first = create_task(
+            goal="test task one",
+            source="test",
+            requester="tester",
+            channel_account="sandbox",
+        )
+        second = create_task(
+            goal="test task two",
+            source="test",
+            requester="tester",
+            channel_account="sandbox",
+        )
+        self.assertNotEqual(first["task_id"], second["task_id"])
+
+    def test_rebuild_index_returns_task_list(self) -> None:
+        rebuilt = _rebuild_index()
+        self.assertIn("tasks", rebuilt)
+
+
+class CodexTaskRunnerTests(unittest.TestCase):
+    def test_dedupe_paths_keeps_order(self) -> None:
+        values = ["a.json", "a.json", "b.json", "", "b.json", "c.json"]
+        self.assertEqual(_dedupe_paths(values), ["a.json", "b.json", "c.json"])
+
+    def test_runtime_env_uses_isolated_codex_home(self) -> None:
+        env = _runtime_env()
+        self.assertEqual(env["CODEX_HOME"], str(RUNTIME_CODEX_HOME))
+
+    def test_extract_json_object_handles_fenced_json(self) -> None:
+        payload = _extract_json_object("```json\n{\"result_summary\":\"ok\",\"artifacts\":[],\"risks\":[],\"next_action\":\"none\"}\n```")
+        self.assertEqual(payload["result_summary"], "ok")
+
+    def test_qwen_fallback_model_is_configured(self) -> None:
+        self.assertEqual(QWEN_FALLBACK_MODEL, "qwen3.5-plus")
+
+    def test_collect_local_file_context_reads_existing_file(self) -> None:
+        context = _collect_local_file_context("read E:\\AI\\codex\\repo_eval\\README.md please")
+        self.assertIn("Local file context from", context)
+
+
+class OpenClawMainBridgeTests(unittest.TestCase):
+    def test_identity_profiles_cover_all_feishu_accounts_without_legacy_nickname(self) -> None:
+        from scripts.feishu_task_entry import IDENTITY_PROFILES
+
+        self.assertEqual(set(IDENTITY_PROFILES), {"production", "video", "research", "testing"})
+        for profile in IDENTITY_PROFILES.values():
+            self.assertNotIn("灏忚秴", profile["name"])
+            self.assertNotIn("灏忚秴", profile["responsibility"])
+
+    def test_identity_query_short_circuits_to_production_profile(self) -> None:
+        result = build_task_result(
+            {
+                "text": "请先只回答两行：你的名称是什么，你负责什么",
+                "source": "feishu_group_mention",
+                "requester": "founder",
+                "channel_account": "production",
+            }
+        )
+        self.assertEqual(result["route"]["domain"], "identity_guardrail")
+        markdown = build_reply_result(result, send=False)["markdown"]
+        self.assertIn("我的名称：边氏AI-生产中枢", markdown)
+        self.assertIn("我负责：统筹销售、内容、交付与任务推进", markdown)
+        self.assertNotIn("小超", markdown)
+
+    def test_identity_query_short_circuits_to_video_profile(self) -> None:
+        result = build_task_result(
+            {
+                "text": "你的名称是什么，你负责什么",
+                "source": "feishu_group_mention",
+                "requester": "founder",
+                "channel_account": "video",
+            }
+        )
+        markdown = build_reply_result(result, send=False)["markdown"]
+        self.assertIn("我的名称：边氏AI-内容增长中心", markdown)
+        self.assertIn("我负责：选题、脚本、发布计划、内容复盘", markdown)
+
+    def test_identity_query_short_circuits_to_research_profile(self) -> None:
+        result = build_task_result(
+            {
+                "text": "浣犵殑鍚嶇О鏄粈涔堬紝浣犺礋璐ｄ粈涔?",
+                "source": "feishu_group_mention",
+                "requester": "founder",
+                "channel_account": "research",
+            }
+        )
+        markdown = build_reply_result(result, send=False)["markdown"]
+        self.assertIn("鎴戠殑鍚嶇О锛氳竟姘廇I-浜ゆ槗鐮旂┒涓績", markdown)
+        self.assertIn("鐮旂┒", markdown)
+        self.assertNotIn("灏忚秴", markdown)
+
+    def test_identity_query_short_circuits_to_testing_profile(self) -> None:
+        result = build_task_result(
+            {
+                "text": "浣犵殑鍚嶇О鏄粈涔堬紝浣犺礋璐ｄ粈涔?",
+                "source": "feishu_group_mention",
+                "requester": "founder",
+                "channel_account": "testing",
+            }
+        )
+        markdown = build_reply_result(result, send=False)["markdown"]
+        self.assertIn("鎴戠殑鍚嶇О锛氳竟姘廇I-娴嬭瘯涓灑", markdown)
+        self.assertIn("娴嬭瘯", markdown)
+        self.assertNotIn("灏忚秴", markdown)
+
+    def test_finalize_task_for_reply_marks_writeback_without_send(self) -> None:
+        task = create_task(
+            goal="bridge preview task",
+            source="test",
+            requester="tester",
+            channel_account="sandbox",
+        )
+        task_result = {
+            "task": task,
+            "feishu_reply_preview": {
+                "summary": "preview only",
+            },
+        }
+        reply_result = {
+            "payload": {
+                "summary": "preview only",
+            },
+            "sent": False,
+        }
+        updated = finalize_task_for_reply(task_result, reply_result, send_requested=False)
+        self.assertEqual(updated["task"]["status"], "writeback")
+        self.assertEqual(updated["task"]["executor"], "main")
+
+    def test_finalize_task_for_reply_marks_done_after_send(self) -> None:
+        task = create_task(
+            goal="bridge sent task",
+            source="test",
+            requester="tester",
+            channel_account="sandbox",
+        )
+        task_result = {
+            "task": task,
+            "feishu_reply_preview": {
+                "summary": "sent summary",
+            },
+        }
+        reply_result = {
+            "payload": {
+                "summary": "sent summary",
+            },
+            "sent": True,
+        }
+        updated = finalize_task_for_reply(task_result, reply_result, send_requested=True)
+        self.assertEqual(updated["task"]["status"], "done")
+        self.assertEqual(updated["task"]["next_action"], "feishu_reply_sent")
+
+    def test_finalize_task_for_reply_preserves_failed_status(self) -> None:
+        task = create_task(
+            goal="bridge failed task",
+            source="test",
+            requester="tester",
+            channel_account="sandbox",
+        )
+        task["status"] = "failed"
+        task["result_summary"] = "Codex execution failed."
+        task["next_action"] = "inspect_codex_stderr"
+        task_result = {
+            "task": task,
+            "feishu_reply_preview": {
+                "summary": "Codex execution failed.",
+            },
+        }
+        reply_result = {
+            "payload": {
+                "summary": "Codex execution failed.",
+            },
+            "sent": False,
+        }
+        updated = finalize_task_for_reply(task_result, reply_result, send_requested=False)
+        self.assertEqual(updated["task"]["status"], "failed")
+        self.assertEqual(updated["task"]["next_action"], "inspect_codex_stderr")
+
+
+def _patched_research_identity_test(self) -> None:
+    result = build_task_result(
+        {
+            "text": "\u4f60\u7684\u540d\u79f0\u662f\u4ec0\u4e48\uff0c\u4f60\u8d1f\u8d23\u4ec0\u4e48",
+            "source": "feishu_group_mention",
+            "requester": "founder",
+            "channel_account": "research",
+        }
+    )
+    self.assertEqual(result["route"]["domain"], "identity_guardrail")
+    markdown = build_reply_result(result, send=False)["markdown"]
+    self.assertIn("\u6211\u7684\u540d\u79f0\uff1a\u8fb9\u6c0fAI-\u4ea4\u6613\u7814\u7a76\u4e2d\u5fc3", markdown)
+    self.assertIn("\u6211\u8d1f\u8d23\uff1a", markdown)
+    self.assertNotIn("\u5c0f\u8d85", markdown)
+
+
+def _patched_testing_identity_test(self) -> None:
+    result = build_task_result(
+        {
+            "text": "\u4f60\u7684\u540d\u79f0\u662f\u4ec0\u4e48\uff0c\u4f60\u8d1f\u8d23\u4ec0\u4e48",
+            "source": "feishu_group_mention",
+            "requester": "founder",
+            "channel_account": "testing",
+        }
+    )
+    self.assertEqual(result["route"]["domain"], "identity_guardrail")
+    markdown = build_reply_result(result, send=False)["markdown"]
+    self.assertIn("\u6211\u7684\u540d\u79f0\uff1a\u8fb9\u6c0fAI-\u6d4b\u8bd5\u4e2d\u67a2", markdown)
+    self.assertIn("\u6211\u8d1f\u8d23\uff1a", markdown)
+    self.assertNotIn("\u5c0f\u8d85", markdown)
+
+
+OpenClawMainBridgeTests.test_identity_query_short_circuits_to_research_profile = _patched_research_identity_test
+OpenClawMainBridgeTests.test_identity_query_short_circuits_to_testing_profile = _patched_testing_identity_test
 
 
 if __name__ == "__main__":

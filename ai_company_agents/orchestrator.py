@@ -263,6 +263,194 @@ class AICompanyOrchestrator:
             ],
         }
 
+    def fixed_agent_tasks(self) -> Dict[str, Any]:
+        return {
+            "timezone": self.agents["executive_hub"].operating_rhythm.get("timezone", "Asia/Shanghai"),
+            "agents": [
+                {
+                    "agent": "lead_intake_agent",
+                    "task": "lead-intake-pulse",
+                    "schedule": "08:50 daily",
+                    "command": "python ai_company_cli.py run-fixed-task --task lead-intake-pulse",
+                    "purpose": "Check the newest lead intake status before the day starts.",
+                },
+                {
+                    "agent": "sales_conversion_agent",
+                    "task": "sales-conversion-scan",
+                    "schedule": "every 30 minutes from 09:00 to 21:00",
+                    "command": "python ai_company_cli.py run-fixed-task --task sales-conversion-scan",
+                    "purpose": "Scan overdue follow-ups and expose escalations for manual takeover.",
+                },
+                {
+                    "agent": "delivery_ops_agent",
+                    "task": "delivery-ops-sync",
+                    "schedule": "10:00 daily",
+                    "command": "python ai_company_cli.py run-fixed-task --task delivery-ops-sync",
+                    "purpose": "Sync delivery workload and project readiness from the lead loop.",
+                },
+                {
+                    "agent": "growth_reporting_agent",
+                    "task": "growth-reporting-sync",
+                    "schedule": "20:00 daily",
+                    "command": "python ai_company_cli.py run-fixed-task --task growth-reporting-sync",
+                    "purpose": "Publish a lead-loop snapshot into the production hub before the executive brief.",
+                },
+                {
+                    "agent": "executive_hub",
+                    "task": "executive-hub-brief",
+                    "schedule": "09:00 offline, 20:30 live",
+                    "commands": [
+                        "python ai_company_cli.py run-fixed-task --task executive-hub-brief --offline",
+                        "python ai_company_cli.py run-fixed-task --task executive-hub-brief",
+                    ],
+                    "purpose": "Publish founder-facing daily briefs from the single-interface hub.",
+                },
+            ],
+        }
+
+    def run_fixed_task(self, task_name: str, *, include_runtime: bool = True) -> Dict[str, Any]:
+        if task_name == "lead-intake-pulse":
+            service = LeadLoopService()
+            return {
+                "accepted": True,
+                "task": task_name,
+                "agent": "lead_intake_agent",
+                "latest": service.latest_records(target="lead"),
+            }
+        if task_name == "sales-conversion-scan":
+            service = LeadLoopService()
+            return {
+                "accepted": True,
+                "task": task_name,
+                "agent": "sales_conversion_agent",
+                "scan": service.scan_overdue(),
+            }
+        if task_name == "delivery-ops-sync":
+            return self.delivery_ops_snapshot()
+        if task_name == "growth-reporting-sync":
+            return self.publish_production_hub_snapshot(include_runtime=include_runtime)
+        if task_name == "executive-hub-brief":
+            return {
+                "accepted": True,
+                "task": task_name,
+                "agent": "executive_hub",
+                "brief": self.publish_founder_brief(include_runtime=include_runtime),
+            }
+        raise ValueError(f"unsupported fixed task: {task_name}")
+
+    def delivery_ops_snapshot(self, *, service: Optional[LeadLoopService] = None) -> Dict[str, Any]:
+        lead_service = service or LeadLoopService()
+        latest = lead_service.latest_records(target="both")
+        overdue = lead_service.scan_overdue()
+        return {
+            "accepted": True,
+            "task": "delivery-ops-sync",
+            "agent": "delivery_ops_agent",
+            "latest": latest,
+            "delivery_summary": {
+                "open_followups": overdue.get("overdue_count", 0),
+                "escalated_followups": overdue.get("escalated_count", 0),
+                "projects_table_configured": bool(lead_service.tables.projects),
+            },
+            "next_action": "Use escalated follow-ups as the handoff queue for delivery and project kickoff.",
+        }
+
+    def production_hub_snapshot(
+        self,
+        *,
+        include_runtime: bool = True,
+        service: Optional[LeadLoopService] = None,
+    ) -> Dict[str, Any]:
+        lead_service = service or LeadLoopService()
+        latest = lead_service.latest_records(target="both")
+        overdue = lead_service.scan_overdue()
+        daily_report = lead_service.daily_report()
+        return {
+            "accepted": True,
+            "generated_at": self._today_label(),
+            "hub": "growth_reporting_agent",
+            "lead_loop": {
+                "latest": latest,
+                "overdue": overdue,
+                "daily_report": daily_report,
+            },
+            "delivery_ops": self.delivery_ops_snapshot(service=lead_service),
+            "founder_brief": self.founder_brief(include_runtime=include_runtime),
+        }
+
+    def publish_production_hub_snapshot(
+        self,
+        *,
+        include_runtime: bool = True,
+        service: Optional[LeadLoopService] = None,
+    ) -> Dict[str, Any]:
+        lead_service = service or LeadLoopService()
+        snapshot = self.production_hub_snapshot(include_runtime=include_runtime, service=lead_service)
+        if not lead_service.tables.contents and not lead_service.tables.knowledge:
+            raise RuntimeError("missing FEISHU_CONTENTS_TABLE_ID and FEISHU_KNOWLEDGE_TABLE_ID")
+
+        published: Dict[str, Any] = {
+            "accepted": True,
+            "task": "growth-reporting-sync",
+            "agent": "growth_reporting_agent",
+            "snapshot": snapshot,
+            "published": {},
+        }
+        title = f"Production Hub Lead Loop {self._today_label()}"
+        summary = self._render_production_hub_text(snapshot)
+        owner_value = lead_service._owner_value()
+
+        if lead_service.tables.contents:
+            content_fields: Dict[str, Any] = {
+                "内容ID": f"production_hub_{self._today_label().replace('-', '')}",
+                "选题标题": title,
+                "内容状态": "已复盘",
+                "发布时间": self._bitable_now(),
+                "复盘结论": summary,
+            }
+            if owner_value:
+                content_fields["负责人"] = owner_value
+            response = self._upsert_record_by_field(
+                service=lead_service,
+                table_id=lead_service.tables.contents,
+                unique_field="内容ID",
+                unique_value=content_fields["内容ID"],
+                fields=content_fields,
+            )
+            record = ((response.get("data") or {}).get("record")) or {}
+            published["published"]["contents"] = {
+                "table": "内容表",
+                "record_id": record.get("record_id", ""),
+                "title": title,
+            }
+
+        if lead_service.tables.knowledge:
+            knowledge_fields: Dict[str, Any] = {
+                "知识ID": f"knowledge_production_hub_{self._today_label().replace('-', '')}",
+                "标题": title,
+                "知识类型": "复盘",
+                "所属业务线": "销售",
+                "当前状态": "启用",
+                "最后更新时间": self._bitable_now(),
+            }
+            if owner_value:
+                knowledge_fields["负责人"] = owner_value
+            response = self._upsert_record_by_field(
+                service=lead_service,
+                table_id=lead_service.tables.knowledge,
+                unique_field="知识ID",
+                unique_value=knowledge_fields["知识ID"],
+                fields=knowledge_fields,
+            )
+            record = ((response.get("data") or {}).get("record")) or {}
+            published["published"]["knowledge"] = {
+                "table": "知识索引表",
+                "record_id": record.get("record_id", ""),
+                "title": title,
+            }
+
+        return published
+
     def douyin_prep_spec(self) -> Dict[str, Any]:
         spec = self.agents["douyin_growth_agent"]
         return {
@@ -389,7 +577,13 @@ class AICompanyOrchestrator:
             owner_value = service._owner_value()
             if owner_value:
                 fields["负责人"] = owner_value
-            response = service._create_record(service.tables.contents, fields)
+            response = self._upsert_record_by_field(
+                service=service,
+                table_id=service.tables.contents,
+                unique_field="内容ID",
+                unique_value=content_id,
+                fields=fields,
+            )
             record = ((response.get("data") or {}).get("record")) or {}
             published.append(
                 {
@@ -422,7 +616,13 @@ class AICompanyOrchestrator:
         if owner_value:
             fields["负责人"] = owner_value
 
-        response = service._create_record(service.tables.contents, fields)
+        response = self._upsert_record_by_field(
+            service=service,
+            table_id=service.tables.contents,
+            unique_field="内容ID",
+            unique_value=fields["内容ID"],
+            fields=fields,
+        )
         record = ((response.get("data") or {}).get("record")) or {}
         return {
             "accepted": True,
@@ -431,6 +631,38 @@ class AICompanyOrchestrator:
             "title": title,
             "summary": summary,
         }
+
+    def cleanup_known_duplicate_publications(self, duplicates: Dict[str, list[str]]) -> Dict[str, Any]:
+        service = LeadLoopService()
+        deleted: Dict[str, list[str]] = {}
+        for table_name, record_ids in duplicates.items():
+            table_id = {
+                "contents": service.tables.contents,
+                "knowledge": service.tables.knowledge,
+            }.get(table_name, "")
+            if not table_id:
+                continue
+            deleted[table_name] = []
+            for record_id in record_ids:
+                if not record_id:
+                    continue
+                service.client.delete_record(table_id, record_id)
+                deleted[table_name].append(record_id)
+        return {"accepted": True, "deleted": deleted}
+
+    def _upsert_record_by_field(
+        self,
+        *,
+        service: LeadLoopService,
+        table_id: str,
+        unique_field: str,
+        unique_value: str,
+        fields: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        existing = service._find_record_by_field(table_id, unique_field, unique_value)
+        if existing:
+            return service._update_record(table_id, existing["record_id"], fields)
+        return service._create_record(table_id, fields)
 
     def _offline_runtime_snapshot(self) -> Dict[str, Any]:
         return {
@@ -528,6 +760,31 @@ class AICompanyOrchestrator:
                 lines.append(f"- 升级任务：{lead_runtime.get('escalated_count', 0)}")
             else:
                 lines.append(f"- lead_loop: {lead_runtime.get('error', 'unknown error')}")
+        return "\n".join(lines)
+
+    def _render_production_hub_text(self, snapshot: Dict[str, Any]) -> str:
+        lead_loop = snapshot.get("lead_loop", {})
+        latest = lead_loop.get("latest", {})
+        overdue = lead_loop.get("overdue", {})
+        daily_report = lead_loop.get("daily_report", {})
+        delivery_summary = ((snapshot.get("delivery_ops") or {}).get("delivery_summary")) or {}
+
+        latest_lead = (((latest.get("lead") or {}).get("fields")) or {}).get("线索ID", "") or "none"
+        latest_task = (((latest.get("task") or {}).get("fields")) or {}).get("任务ID", "") or "none"
+
+        lines = [
+            "Production hub snapshot",
+            "",
+            f"- Latest lead: {latest_lead}",
+            f"- Latest task: {latest_task}",
+            f"- Overdue follow-ups: {overdue.get('overdue_count', 0)}",
+            f"- Escalated follow-ups: {overdue.get('escalated_count', 0)}",
+            f"- Projects table configured: {delivery_summary.get('projects_table_configured', False)}",
+            "",
+            f"- Daily report loop: {daily_report.get('loop_name', '')}",
+            f"- Generated at: {daily_report.get('generated_at', '')}",
+            f"- Summary: {daily_report.get('summary', '')}",
+        ]
         return "\n".join(lines)
 
     def _today_label(self) -> str:

@@ -1,0 +1,84 @@
+{
+  "meta": {
+    "version": "v1",
+    "purpose": "閫昏緫瑙掕壊鍒?OpenClaw 瀹為檯 agent 鐨勬槧灏勩€傞噸缁勬灦鏋勬椂浼樺厛鏀硅繖閲岋紝涓嶇洿鎺ユ敼鍋ュ悍妫€鏌ュ崗璁€?"
+  },
+  "status_rules": {
+    "normal": "瑙掕壊宸叉槧灏勫埌鐪熷疄 agent锛屽叧閿洰褰曞拰鍏抽敭璺敱閮芥弧瓒炽€?",
+    "degraded": "瑙掕壊瀛樺湪锛屼絾缂哄皯鍏抽敭鐩綍銆佸叧閿矾鐢辨垨闇€瑕佷汉宸ヨˉ鍏呰鏄庛€?",
+    "missing": "瑙掕壊瑕佹眰瀛樺湪锛屼絾褰撳墠娌℃湁鐪熷疄 agent 鎴栧叧閿厤缃己澶便€?",
+    "manual_review": "瑙掕壊杩樺浜庢灦鏋勯鐣欐垨澶栭儴绯荤粺闃舵锛屽繀椤讳汉宸ョ‘璁ゃ€?"
+  },
+  "required_fields": [
+    "role_id",
+    "role_name",
+    "status",
+    "agent_identity",
+    "route_status",
+    "workspace_status",
+    "last_reason",
+    "next_action"
+  ],
+  "roles": [
+    {
+      "role_id": "production_hub",
+      "role_name": "杈规皬AI-鐢熶骇涓灑",
+      "source": "openclaw",
+      "required": true,
+      "expected_agent_id": "main",
+      "expected_account_id": "production",
+      "expected_workspace_suffix": "workspace",
+      "notes": "涓绘帶涓庣敓浜ч涔﹁处鍙风粦瀹氥€?"
+    },
+    {
+      "role_id": "content_growth_center",
+      "role_name": "杈规皬AI-鍐呭澧為暱涓績",
+      "source": "openclaw",
+      "required": true,
+      "expected_agent_id": "video",
+      "expected_account_id": "video",
+      "expected_workspace_suffix": "workspace\\video_ops",
+      "notes": "鍐呭澧為暱涓績锛屽搴?video 璐﹀彿銆?"
+    },
+    {
+      "role_id": "trading_research_center",
+      "role_name": "杈规皬AI-浜ゆ槗鐮旂┒涓績",
+      "source": "openclaw",
+      "required": true,
+      "expected_agent_id": "trading",
+      "expected_account_id": "research",
+      "expected_workspace_suffix": "workspace\\trading_ops",
+      "notes": "鎶曠爺涓績锛屽搴?research 璐﹀彿銆?"
+    },
+    {
+      "role_id": "testing_center",
+      "role_name": "杈规皬AI-娴嬭瘯涓灑",
+      "source": "openclaw",
+      "required": true,
+      "expected_agent_id": "testing",
+      "expected_account_id": "testing",
+      "expected_workspace_suffix": "workspace\\manager",
+      "notes": "娴嬭瘯璐﹀彿鐨勭嫭绔?agent銆?"
+    },
+    {
+      "role_id": "cloud_node",
+      "role_name": "杈规皬AI-浜戠鑺傜偣",
+      "source": "openclaw",
+      "required": false,
+      "expected_agent_id": "cloud",
+      "expected_account_id": "",
+      "expected_workspace_suffix": "workspace\\cloud_ops",
+      "notes": "褰撳墠鍏佽浣滀负棰勭暀瑙掕壊瀛樺湪锛屼絾蹇呴』鏍囪鏄惁缂哄皯瀹為檯鐩綍鎴栬矾鐢便€?"
+    },
+    {
+      "role_id": "public_sentinel",
+      "role_name": "杈规皬AI-鍏綉鎺ュ叆涓庤繍缁村摠鍏?",
+      "source": "manual",
+      "required": false,
+      "expected_agent_id": "sentinel",
+      "expected_account_id": "",
+      "expected_workspace_suffix": "",
+      "notes": "褰撳墠浠撳簱鍜?OpenClaw 閰嶇疆閲屾湭瑙佺湡瀹?agent锛岄粯璁ゅ綊绫讳负浜哄伐纭椤广€?"
+    }
+  ]
+}
